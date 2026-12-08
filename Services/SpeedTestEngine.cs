@@ -52,7 +52,7 @@ public sealed class SpeedTestEngine
             var meta = await FetchMetaAsync(client, ct);
             result.Meta = meta;
             MetaLoaded?.Invoke(meta);
-            LogReceived?.Invoke($"[SPEEDTEST] Edge: {meta.ServerColo} | ISP: {meta.Isp} | IP: {meta.ClientIp}");
+            LogReceived?.Invoke($"[SPEEDTEST] Edge: {meta.ServerColo} | ISP: {meta.Isp} | IP: {meta.ClientIp} | Location: {meta.Location}");
 
             // Phase 1: Ping & Jitter (5% -> 20%)
             var pingSamples = standardProfile ? 10 : 6;
@@ -91,7 +91,7 @@ public sealed class SpeedTestEngine
                 UploadMbps = ulMbps,
                 InstantMbps = ulMbps,
                 AvgMbps = ulMbps,
-                StatusText = $"Done — {dlMbps:0.0} Mbps Down · {ulMbps:0.0} Mbps Up · {pingMs:0} ms Ping"
+                StatusText = $"Done — {dlMbps:0.0} Mbps Down · {ulMbps:0.0} Mbps Up · {pingMs:0.0} ms Ping"
             });
 
             Completed?.Invoke(result);
@@ -115,33 +115,38 @@ public sealed class SpeedTestEngine
     private static async Task<SpeedTestMeta> FetchMetaAsync(HttpClient client, CancellationToken ct)
     {
         var meta = new SpeedTestMeta();
+
+        // 1. Try Cloudflare /meta with browser-like Referer header
         try
         {
-            using var resp = await client.GetAsync($"{BaseUrl}/meta", ct);
-            if (!resp.IsSuccessStatusCode)
-                return meta;
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}/meta");
+            req.Headers.Referrer = new Uri($"{BaseUrl}/");
+            req.Headers.TryAddWithoutValidation("Origin", BaseUrl);
+            using var resp = await client.SendAsync(req, ct);
+            if (resp.IsSuccessStatusCode)
+            {
+                var json = await resp.Content.ReadAsStringAsync(ct);
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
 
-            var json = await resp.Content.ReadAsStringAsync(ct);
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
+                if (root.TryGetProperty("clientIp", out var ipEl) && ipEl.GetString() is { Length: > 0 } ip)
+                    meta.ClientIp = ip;
+                if (root.TryGetProperty("asOrganization", out var ispEl) && ispEl.GetString() is { Length: > 0 } isp)
+                    meta.Isp = isp;
 
-            if (root.TryGetProperty("clientIp", out var ipEl) && ipEl.GetString() is { Length: > 0 } ip)
-                meta.ClientIp = ip;
-            if (root.TryGetProperty("asOrganization", out var ispEl) && ispEl.GetString() is { Length: > 0 } isp)
-                meta.Isp = isp;
+                var city = root.TryGetProperty("city", out var cityEl) ? cityEl.GetString() : null;
+                var country = root.TryGetProperty("country", out var countryEl) ? countryEl.GetString() : null;
+                var colo = root.TryGetProperty("colo", out var coloEl) ? coloEl.GetString() : null;
 
-            var city = root.TryGetProperty("city", out var cityEl) ? cityEl.GetString() : null;
-            var country = root.TryGetProperty("country", out var countryEl) ? countryEl.GetString() : null;
-            var colo = root.TryGetProperty("colo", out var coloEl) ? coloEl.GetString() : null;
+                var locParts = new List<string>();
+                if (!string.IsNullOrWhiteSpace(city)) locParts.Add(city);
+                if (!string.IsNullOrWhiteSpace(country)) locParts.Add(country);
+                if (locParts.Count > 0)
+                    meta.Location = string.Join(", ", locParts);
 
-            var locParts = new List<string>();
-            if (!string.IsNullOrWhiteSpace(city)) locParts.Add(city);
-            if (!string.IsNullOrWhiteSpace(country)) locParts.Add(country);
-            if (locParts.Count > 0)
-                meta.Location = string.Join(", ", locParts);
-
-            if (!string.IsNullOrWhiteSpace(colo))
-                meta.ServerColo = $"Cloudflare ({colo})";
+                if (!string.IsNullOrWhiteSpace(colo))
+                    meta.ServerColo = $"Cloudflare ({colo})";
+            }
         }
         catch (OperationCanceledException)
         {
@@ -149,8 +154,78 @@ public sealed class SpeedTestEngine
         }
         catch
         {
-            // Metadata is optional; continue speed test even if /meta fails
+            // Fall through to trace & geo fallbacks
         }
+
+        // 2. Fallback: Cloudflare /cdn-cgi/trace (reliable for IP + Edge Colo + Country)
+        if (meta.ClientIp == "—" || meta.ServerColo == "Cloudflare Edge")
+        {
+            try
+            {
+                using var resp = await client.GetAsync($"{BaseUrl}/cdn-cgi/trace", ct);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var text = await resp.Content.ReadAsStringAsync(ct);
+                    foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var idx = line.IndexOf('=');
+                        if (idx <= 0) continue;
+                        var key = line[..idx].Trim();
+                        var val = line[(idx + 1)..].Trim();
+                        if (string.IsNullOrEmpty(val)) continue;
+
+                        if (key == "ip" && meta.ClientIp == "—")
+                            meta.ClientIp = val;
+                        else if (key == "colo" && meta.ServerColo == "Cloudflare Edge")
+                            meta.ServerColo = $"Cloudflare ({val})";
+                        else if (key == "loc" && meta.Location == "—")
+                            meta.Location = val;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch { }
+        }
+
+        // 3. Fallback for ISP + City/Country via ipinfo.io/json
+        if (meta.Isp == "—" || meta.Location == "—" || meta.Location.Length <= 2)
+        {
+            try
+            {
+                using var resp = await client.GetAsync("https://ipinfo.io/json", ct);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var json = await resp.Content.ReadAsStringAsync(ct);
+                    using var doc = JsonDocument.Parse(json);
+                    var root = doc.RootElement;
+
+                    if (meta.ClientIp == "—" && root.TryGetProperty("ip", out var ipEl) && ipEl.GetString() is { Length: > 0 } ip)
+                        meta.ClientIp = ip;
+                    if (meta.Isp == "—" && root.TryGetProperty("org", out var orgEl) && orgEl.GetString() is { Length: > 0 } org)
+                        meta.Isp = org;
+
+                    var city = root.TryGetProperty("city", out var cityEl) ? cityEl.GetString() : null;
+                    var region = root.TryGetProperty("region", out var regEl) ? regEl.GetString() : null;
+                    var country = root.TryGetProperty("country", out var cntEl) ? cntEl.GetString() : null;
+
+                    var parts = new List<string>();
+                    if (!string.IsNullOrWhiteSpace(city)) parts.Add(city);
+                    if (!string.IsNullOrWhiteSpace(region) && !string.Equals(region, city, StringComparison.OrdinalIgnoreCase)) parts.Add(region);
+                    if (!string.IsNullOrWhiteSpace(country)) parts.Add(country);
+                    if (parts.Count > 0)
+                        meta.Location = string.Join(", ", parts);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch { }
+        }
+
         return meta;
     }
 
@@ -188,7 +263,6 @@ public sealed class SpeedTestEngine
             });
         }
 
-        // Use median/trimmed average to avoid single outlier skewing ping
         rtts.Sort();
         double finalPing = rtts.Count >= 4
             ? rtts.Skip(1).Take(rtts.Count - 2).Average()
@@ -214,7 +288,7 @@ public sealed class SpeedTestEngine
         double jitterMs,
         CancellationToken ct)
     {
-        const long chunkRequestBytes = 25_000_000; // 25 MB per request loop
+        const long chunkRequestBytes = 25_000_000;
         long totalBytes = 0;
         double peakMbps = 0;
 
@@ -324,7 +398,7 @@ public sealed class SpeedTestEngine
         double dlMbps,
         CancellationToken ct)
     {
-        const int payloadBytes = 4 * 1024 * 1024; // 4 MB per POST request loop
+        const int payloadBytes = 4 * 1024 * 1024;
         var payloadBuffer = new byte[65536];
         Random.Shared.NextBytes(payloadBuffer);
 

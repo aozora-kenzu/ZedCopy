@@ -1672,6 +1672,57 @@ public sealed partial class MainWindow : Window
         BtnProfileStandard.Classes.Set("active", true);
     }
 
+    private void BtnClearSpeedHistory_Click(object? sender, RoutedEventArgs e)
+    {
+        SpeedHistoryPanel.Children.Clear();
+        SpeedHistoryScroll.IsVisible = false;
+        SpeedHistoryEmpty.IsVisible = true;
+    }
+
+    private void AddSpeedHistoryRow(SpeedTestResult res)
+    {
+        SpeedHistoryEmpty.IsVisible = false;
+        SpeedHistoryScroll.IsVisible = true;
+
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,*,*,*,*") };
+
+        void AddCol(int col, string text, string colorHex, FontWeight weight = FontWeight.Normal)
+        {
+            var tb = new TextBlock
+            {
+                Text = text,
+                FontFamily = new FontFamily("JetBrains Mono, Consolas, monospace"),
+                FontSize = 11,
+                FontWeight = weight,
+                Foreground = SolidColorBrush.Parse(colorHex),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 0, 10, 0)
+            };
+            Grid.SetColumn(tb, col);
+            grid.Children.Add(tb);
+        }
+
+        AddCol(0, DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture), "#848b98");
+        AddCol(1, $"↓ {res.DownloadMbps:0.0} Mbps", "#61afef", FontWeight.SemiBold);
+        AddCol(2, $"↑ {res.UploadMbps:0.0} Mbps", "#56b6c2", FontWeight.SemiBold);
+        AddCol(3, $"Ping {res.PingMs:0.0} ms", "#e5c07b");
+        AddCol(4, $"Jitter {res.JitterMs:0.0} ms", "#dcdfe4");
+        AddCol(5, res.Meta.ServerColo, "#98c379");
+
+        var row = new Border
+        {
+            Background = SolidColorBrush.Parse("#2b2f38"),
+            BorderBrush = SolidColorBrush.Parse("#333842"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(10, 6),
+            Child = grid
+        };
+
+        SpeedHistoryPanel.Children.Insert(0, row);
+    }
+
     private async void BtnStartSpeedTest_Click(object? sender, RoutedEventArgs e)
     {
         if (_isTestingSpeed) return;
@@ -1791,6 +1842,8 @@ public sealed partial class MainWindow : Window
         SpeedUploadValue.Text = res.UploadMbps.ToString("0.0", CultureInfo.InvariantCulture);
         SpeedDownloadSub.Text = $"Peak: {res.PeakDownloadMbps:0.0} Mbps · {FormatBytes(res.DownloadedBytes)}";
         SpeedUploadSub.Text = $"Peak: {res.PeakUploadMbps:0.0} Mbps · {FormatBytes(res.UploadedBytes)}";
+
+        AddSpeedHistoryRow(res);
 
         SpeedTestProgressBar.Foreground = SolidColorBrush.Parse("#98c379");
         SpeedTestProgressBar.Value = 100;
