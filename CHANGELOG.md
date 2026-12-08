@@ -14,7 +14,10 @@ All notable changes to **ZedCopy Portable** are documented in this file.
   - Custom Avalonia **Speed Graph** (`DrawingContext`) with `GetProcessIoCounters` kernel I/O polling and 600-line ring-buffer **Output Log**.
   - **Windows Explorer Context Menu (`HKCU`)** with **Mini Copy Mode** (`CF_HDROP` clipboard) and **Mini Delete Mode** (no Admin rights required).
   - Built-in **Tutorial Info**, **About**, and **Portable Auto-Updater**.
-- Automated GitHub Actions CI (`ci.yml`) and Release (`release.yml`) workflows with `CHANGELOG.md` extraction.
+- **Tab 3 — Native Internet Speed Test**:
+  - Measures **Ping**, **Jitter**, multi-stream **Download (Mbps)**, and multi-stream **Upload (Mbps)** against Cloudflare Edge (`speed.cloudflare.com`) with zero WebView2.
+  - Displays ISP, Public IP, Location, and Edge Node metadata, **Quick (~10s)** / **Standard (~18s)** profiles, realtime `Mbps` speed graph, and one-click **Copy Result**.
+- Local build scripts (`build.ps1` and `build.bat`) with automatic icon preparation and portable `.zip` packaging.
 
 ### Fixed
 - Fixed multi-thread (`/MT`) file and byte progress tracking so file counts update live during transfers and `*EXTRA File` entries no longer inflate copied counts.
@@ -23,3 +26,4 @@ All notable changes to **ZedCopy Portable** are documented in this file.
 - Added `/R:2 /W:2` retry defaults to prevent indefinite hangs on locked files.
 - Fixed Fast Delete to detect symlinks/NTFS directory junctions (`ReparsePoint`) and remove only the link without recursing into target contents.
 - Fixed drive-root conflict scanning (`D:\`), quote-wrapped path inputs (`"C:\..."`), `Already in sync` speed spikes, and `%` escaping in the `.cmd` auto-updater script.
+- Replaced obsolete Avalonia 12 `TextBox.Watermark` properties with `PlaceholderText`.

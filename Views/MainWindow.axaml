@@ -3,9 +3,9 @@
         xmlns:controls="clr-namespace:ZedCopy.Controls"
         x:Class="ZedCopy.Views.MainWindow"
         Title="ZedCopy — Fast Robocopy &amp; Delete"
-        Width="900"
-        Height="600"
-        MinWidth="680"
+        Width="920"
+        Height="610"
+        MinWidth="720"
         MinHeight="460"
         WindowStartupLocation="CenterScreen"
         WindowDecorations="Full"
@@ -33,7 +33,7 @@
 
               <Border Width="1" Height="16" Background="#333842" Margin="2,0" />
 
-              <!-- Mode Switcher -->
+              <!-- Mode Switcher (3 Tabs) -->
               <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="5" Padding="2">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                   <Button x:Name="TabCopy" Classes="mode-tab active" Click="TabCopy_Click">
@@ -53,6 +53,14 @@
                       <Border x:Name="DeleteTabBadge" IsVisible="False" Background="#e06c75" CornerRadius="99" Padding="5,1">
                         <TextBlock x:Name="DeleteTabBadgeText" Text="0" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="Bold" Foreground="#14161a" />
                       </Border>
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="TabSpeed" Classes="mode-tab network" Click="TabSpeed_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Data="M22 12 H18 L15 21 L9 3 L6 12 H2"
+                            Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                            Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
+                      <TextBlock Text="Speed Test" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
                 </StackPanel>
@@ -112,7 +120,7 @@
           </Grid>
         </Border>
 
-        <!-- ==================== COPY VIEW ==================== -->
+        <!-- ==================== TAB 1: COPY VIEW ==================== -->
         <Grid x:Name="ViewCopy" Grid.Row="2" RowDefinitions="Auto,*,Auto">
           <!-- Options Toolbar -->
           <Border Grid.Row="0" Background="#24272e" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="12,6">
@@ -296,7 +304,7 @@
           </Border>
         </Grid>
 
-        <!-- ==================== DELETE VIEW ==================== -->
+        <!-- ==================== TAB 2: DELETE VIEW ==================== -->
         <Grid x:Name="ViewDelete" Grid.Row="2" IsVisible="False" RowDefinitions="Auto,*,Auto">
           <Border Grid.Row="0" Background="#12e06c75" BorderBrush="#40e06c75" BorderThickness="0,0,0,1" Padding="12,7">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -377,6 +385,145 @@
                   <TextBlock Text="Apply Delete" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- ==================== TAB 3: INTERNET SPEED TEST VIEW ==================== -->
+        <Grid x:Name="ViewSpeed" Grid.Row="2" IsVisible="False" RowDefinitions="Auto,*,Auto">
+          <!-- Options Toolbar -->
+          <Border Grid.Row="0" Background="#24272e" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="12,6">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <TextBlock Text="PROFILE" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="SemiBold" Foreground="#848b98" VerticalAlignment="Center" />
+                  <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="4" Padding="2">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button x:Name="BtnProfileQuick" Classes="mt-preset active" Content="Quick (~10s)" Click="BtnProfileQuick_Click" />
+                      <Button x:Name="BtnProfileStandard" Classes="mt-preset" Content="Standard (~18s)" Click="BtnProfileStandard_Click" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+
+                <Border Width="1" Height="16" Background="#333842" VerticalAlignment="Center" />
+
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <TextBlock Text="SERVER" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="SemiBold" Foreground="#848b98" VerticalAlignment="Center" />
+                  <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="4" Padding="8,2">
+                    <TextBlock x:Name="SpeedServerPill" Text="speed.cloudflare.com (Global Edge)" FontFamily="{StaticResource FontMono}" FontSize="11" Foreground="#56b6c2" />
+                  </Border>
+                </StackPanel>
+              </StackPanel>
+
+              <Button x:Name="BtnCopySpeedResult" Grid.Column="1" Classes="secondary" Content="Copy Result" IsEnabled="False" Padding="10,4" Click="BtnCopySpeedResult_Click" />
+            </Grid>
+          </Border>
+
+          <!-- Speed Test Workspace -->
+          <Grid Grid.Row="1" RowDefinitions="*,Auto" Margin="14,12" RowSpacing="10">
+            <!-- 4 Metric Cards -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
+              <!-- PING -->
+              <Border Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                <StackPanel VerticalAlignment="Center" Spacing="4">
+                  <TextBlock Text="PING" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="#848b98" />
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Bottom">
+                    <TextBlock x:Name="SpeedPingValue" Text="—" FontFamily="{StaticResource FontMono}" FontSize="28" FontWeight="Bold" Foreground="#e5c07b" />
+                    <TextBlock Text="ms" FontFamily="{StaticResource FontMono}" FontSize="12" Foreground="#848b98" Margin="0,0,0,5" VerticalAlignment="Bottom" />
+                  </StackPanel>
+                  <TextBlock Text="HTTP RTT latency" FontSize="11" Foreground="#848b98" />
+                </StackPanel>
+              </Border>
+
+              <!-- JITTER -->
+              <Border Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                <StackPanel VerticalAlignment="Center" Spacing="4">
+                  <TextBlock Text="JITTER" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="#848b98" />
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Bottom">
+                    <TextBlock x:Name="SpeedJitterValue" Text="—" FontFamily="{StaticResource FontMono}" FontSize="28" FontWeight="Bold" Foreground="#dcdfe4" />
+                    <TextBlock Text="ms" FontFamily="{StaticResource FontMono}" FontSize="12" Foreground="#848b98" Margin="0,0,0,5" VerticalAlignment="Bottom" />
+                  </StackPanel>
+                  <TextBlock Text="Latency variation" FontSize="11" Foreground="#848b98" />
+                </StackPanel>
+              </Border>
+
+              <!-- DOWNLOAD -->
+              <Border Background="#24272e" BorderBrush="#5961afef" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                <StackPanel VerticalAlignment="Center" Spacing="4">
+                  <TextBlock Text="DOWNLOAD" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="#61afef" />
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Bottom">
+                    <TextBlock x:Name="SpeedDownloadValue" Text="—" FontFamily="{StaticResource FontMono}" FontSize="28" FontWeight="Bold" Foreground="#61afef" />
+                    <TextBlock Text="Mbps" FontFamily="{StaticResource FontMono}" FontSize="12" Foreground="#848b98" Margin="0,0,0,5" VerticalAlignment="Bottom" />
+                  </StackPanel>
+                  <TextBlock x:Name="SpeedDownloadSub" Text="Peak: —" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="#848b98" />
+                </StackPanel>
+              </Border>
+
+              <!-- UPLOAD -->
+              <Border Background="#24272e" BorderBrush="#5956b6c2" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                <StackPanel VerticalAlignment="Center" Spacing="4">
+                  <TextBlock Text="UPLOAD" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="#56b6c2" />
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Bottom">
+                    <TextBlock x:Name="SpeedUploadValue" Text="—" FontFamily="{StaticResource FontMono}" FontSize="28" FontWeight="Bold" Foreground="#56b6c2" />
+                    <TextBlock Text="Mbps" FontFamily="{StaticResource FontMono}" FontSize="12" Foreground="#848b98" Margin="0,0,0,5" VerticalAlignment="Bottom" />
+                  </StackPanel>
+                  <TextBlock x:Name="SpeedUploadSub" Text="Peak: —" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="#848b98" />
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <!-- Connection Metadata Card -->
+            <Border Grid.Row="1" Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="14,10">
+              <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock Text="ISP / NETWORK" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#848b98" />
+                  <TextBlock x:Name="SpeedMetaIsp" Text="—" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#dcdfe4" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2">
+                  <TextBlock Text="PUBLIC IP" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#848b98" />
+                  <TextBlock x:Name="SpeedMetaIp" Text="—" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#56b6c2" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="2">
+                  <TextBlock Text="LOCATION" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#848b98" />
+                  <TextBlock x:Name="SpeedMetaLocation" Text="—" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#dcdfe4" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="3" Spacing="2">
+                  <TextBlock Text="EDGE NODE" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#848b98" />
+                  <TextBlock x:Name="SpeedMetaEdge" Text="Cloudflare Edge" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#98c379" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </Grid>
+
+          <!-- Speed Test Action Bar -->
+          <Border Grid.Row="2" Background="#24272e" BorderBrush="#333842" BorderThickness="0,1" Padding="12,9">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <StackPanel Grid.Column="0" Spacing="5" VerticalAlignment="Center" Margin="0,0,14,0">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock x:Name="SpeedTestStatusText" Grid.Column="0" Text="Ready — Click Start Speed Test to measure Ping, Download &amp; Upload" FontSize="11.5" Foreground="#848b98" TextTrimming="CharacterEllipsis" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                    <TextBlock x:Name="SpeedTestPercentText" Text="0%" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#848b98" />
+                    <TextBlock x:Name="SpeedTestLiveMbpsText" Text="0.0 Mbps" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#848b98" />
+                  </StackPanel>
+                </Grid>
+                <ProgressBar x:Name="SpeedTestProgressBar" Minimum="0" Maximum="100" Value="0" Height="5" MinHeight="5" Background="#1e2025" Foreground="#56b6c2" CornerRadius="3" />
+              </StackPanel>
+
+              <Button x:Name="SpeedTestResultBadge" Grid.Column="1" IsVisible="False" Margin="0,0,10,0" Padding="10,5"
+                      FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" Click="ResultBadge_Click"
+                      ToolTip.Tip="Click to view Output Log" />
+
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="BtnStopSpeedTest" Classes="danger-outline" Content="Stop" IsVisible="False" Click="BtnStopSpeedTest_Click" />
+                <Button x:Name="BtnStartSpeedTest" Classes="teal-solid" Click="BtnStartSpeedTest_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Data="M22 12 H18 L15 21 L9 3 L6 12 H2"
+                          Stroke="#14161a" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"
+                          Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
+                    <TextBlock Text="Start Speed Test" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
             </Grid>
           </Border>
         </Grid>
@@ -822,7 +969,14 @@
               </Border>
               <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="12">
                 <StackPanel Spacing="5">
-                  <TextBlock Text="3. Explorer Context Menu, Speed Graph &amp; Auto-Update" FontWeight="Bold" FontSize="12.5" Foreground="#61afef" />
+                  <TextBlock Text="3. Internet Speed Test (Native Zero-WebView2)" FontWeight="Bold" FontSize="12.5" Foreground="#56b6c2" />
+                  <TextBlock Text="• Switch to Speed Test to measure Ping, Jitter, Download (Mbps), and Upload (Mbps) via Cloudflare Edge with live graphing." FontSize="11.5" TextWrapping="Wrap" />
+                  <TextBlock Text="• Choose Quick (~10s) or Standard (~18s), then click Copy Result to copy a formatted summary." FontSize="11.5" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="5">
+                  <TextBlock Text="4. Explorer Context Menu, Speed Graph &amp; Auto-Update" FontWeight="Bold" FontSize="12.5" Foreground="#61afef" />
                   <TextBlock Text="• Click Explorer in the titlebar to enable right-click Mini Copy and Mini Delete (HKCU, no Admin)." FontSize="11.5" TextWrapping="Wrap" />
                   <TextBlock Text="• Switch between SPEED GRAPH and OUTPUT LOG in the bottom drawer anytime." FontSize="11.5" TextWrapping="Wrap" />
                 </StackPanel>
@@ -862,7 +1016,7 @@
                       <TextBlock x:Name="AboutVersionPill" Text="v1.0.0" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="#98c379" />
                     </Border>
                   </StackPanel>
-                  <TextBlock Text="Portable Fast Robocopy &amp; Recursive Delete Manager (Zero WebView2)" FontSize="11.5" Foreground="#848b98" />
+                  <TextBlock Text="Portable Fast Robocopy, Recursive Delete &amp; Speed Test (Zero WebView2)" FontSize="11.5" Foreground="#848b98" />
                 </StackPanel>
               </StackPanel>
 

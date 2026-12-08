@@ -25,7 +25,7 @@ public sealed partial class MainWindow : Window
     private readonly List<PathItem> _deleteItems = new();
     private readonly List<string> _logLines = new(MaxLogLines + 64);
 
-    private string _activeMode = "copy"; // "copy" | "delete"
+    private string _activeMode = "copy"; // "copy" | "delete" | "speed"
     private bool _isMiniMode;
     private string _miniViewType = "none"; // "none" | "copy" | "delete"
     private string _activeDrawerTab = "speed"; // "speed" | "log"
@@ -34,18 +34,22 @@ public sealed partial class MainWindow : Window
     private int? _mtThreads = 16;
     private string _conflictMode = "ask";
     private string _destPath = string.Empty;
+    private bool _speedStandardProfile;
 
     private bool _isRunning;
     private bool _isCheckingConflicts;
     private bool _isDeleting;
+    private bool _isTestingSpeed;
     private bool _isCheckingUpdate;
     private bool _isApplyingUpdate;
     private int _droppedLogLines;
 
     private CancellationTokenSource? _copyCts;
+    private CancellationTokenSource? _speedCts;
     private CancellationTokenSource? _miniAutoCloseCts;
     private TaskCompletionSource<string?>? _conflictTcs;
     private UpdateCheckResult? _pendingUpdate;
+    private SpeedTestResult? _lastSpeedResult;
 
     private static readonly Regex SummarySpeedRegex = new(@"([0-9.,]+)\s*MegaBytes/min", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -261,10 +265,10 @@ public sealed partial class MainWindow : Window
                 break;
             default:
                 Topmost = false;
-                MinWidth = 680;
+                MinWidth = 720;
                 MinHeight = 460;
-                Width = 900;
-                Height = 600;
+                Width = 920;
+                Height = 610;
                 break;
         }
     }
@@ -289,7 +293,7 @@ public sealed partial class MainWindow : Window
         MiniDeleteShell.IsVisible = true;
         UpdateMiniDeleteTargetUI();
         ApplyWindowMode("delete");
-        ResetSpeedCharts(deleteMode: true);
+        ResetSpeedCharts(SpeedChartMode.Delete);
     }
 
     private void ExitMiniMode()
@@ -318,19 +322,31 @@ public sealed partial class MainWindow : Window
     {
         _activeMode = mode;
         var isCopy = mode == "copy";
-        TabCopy.Classes.Set("active", isCopy);
-        TabDelete.Classes.Set("active", !isCopy);
-        ViewCopy.IsVisible = isCopy;
-        ViewDelete.IsVisible = !isCopy;
+        var isDelete = mode == "delete";
+        var isSpeed = mode == "speed";
 
-        if (!_isRunning && !_isDeleting && MainSpeedChart.PointCount == 0)
+        TabCopy.Classes.Set("active", isCopy);
+        TabDelete.Classes.Set("active", isDelete);
+        TabSpeed.Classes.Set("active", isSpeed);
+
+        ViewCopy.IsVisible = isCopy;
+        ViewDelete.IsVisible = isDelete;
+        ViewSpeed.IsVisible = isSpeed;
+
+        if (!_isRunning && !_isDeleting && !_isTestingSpeed && MainSpeedChart.PointCount == 0)
         {
-            ResetSpeedCharts(deleteMode: !isCopy);
+            var chartMode = isDelete
+                ? SpeedChartMode.Delete
+                : isSpeed
+                    ? SpeedChartMode.Network
+                    : SpeedChartMode.Copy;
+            ResetSpeedCharts(chartMode);
         }
     }
 
     private void TabCopy_Click(object? sender, RoutedEventArgs e) => SwitchMode("copy");
     private void TabDelete_Click(object? sender, RoutedEventArgs e) => SwitchMode("delete");
+    private void TabSpeed_Click(object? sender, RoutedEventArgs e) => SwitchMode("speed");
 
     // ==================== PREFERENCES & OPTIONS ====================
 
@@ -826,11 +842,11 @@ public sealed partial class MainWindow : Window
 
     // ==================== SPEED CHART & RING-BUFFER LOG ====================
 
-    private void ResetSpeedCharts(bool deleteMode)
+    private void ResetSpeedCharts(SpeedChartMode mode)
     {
-        MainSpeedChart.Reset(deleteMode);
-        MiniCopySpeedChart.Reset(false);
-        MiniDelSpeedChart.Reset(true);
+        MainSpeedChart.Reset(mode);
+        MiniCopySpeedChart.Reset(SpeedChartMode.Copy);
+        MiniDelSpeedChart.Reset(SpeedChartMode.Delete);
         UpdateChartStatsLabels();
     }
 
@@ -935,7 +951,7 @@ public sealed partial class MainWindow : Window
         LogOutputBox.CaretIndex = LogOutputBox.Text.Length;
     }
 
-    // ==================== ROBOCOPY EXECUTION & CONFLICTS ====================
+    // ==================== TAB 1: ROBOCOPY EXECUTION & CONFLICTS ====================
 
     private void UpdateMiniHeaderAndRoute()
     {
@@ -1095,7 +1111,7 @@ public sealed partial class MainWindow : Window
 
         ClearLogs();
         AppendLog($"[CONFLICT] Mode: {DescribeConflictMode(effectiveConflictMode)}");
-        ResetSpeedCharts(deleteMode: false);
+        ResetSpeedCharts(SpeedChartMode.Copy);
 
         var options = new CopyOptions
         {
@@ -1452,7 +1468,7 @@ public sealed partial class MainWindow : Window
             ConflictMoreNote.Text = $"+ {Pluralize(rem, "more conflicting file")} not shown (your chosen action applies to all {report.TotalConflicts} files).";
     }
 
-    // ==================== FAST DELETE EXECUTION ====================
+    // ==================== TAB 2: FAST DELETE EXECUTION ====================
 
     private void BtnApplyDelete_Click(object? sender, RoutedEventArgs e)
     {
@@ -1512,7 +1528,7 @@ public sealed partial class MainWindow : Window
         DeleteProgressBar.Value = 0;
         DeleteProgressBar.IsIndeterminate = true;
         DeleteStatusText.Text = "Calculating folder contents...";
-        ResetSpeedCharts(deleteMode: true);
+        ResetSpeedCharts(SpeedChartMode.Delete);
 
         if (_miniViewType == "delete")
         {
@@ -1634,6 +1650,177 @@ public sealed partial class MainWindow : Window
             MiniDelStatusText.Text = finalMsg;
             if (errCount == 0 && ChkMiniDelAutoClose.IsChecked == true)
                 ScheduleMiniAutoClose();
+        }
+    }
+
+    // ==================== TAB 3: INTERNET SPEED TEST ====================
+
+    private void BtnProfileQuick_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_isTestingSpeed) return;
+        _speedStandardProfile = false;
+        BtnProfileQuick.Classes.Set("active", true);
+        BtnProfileStandard.Classes.Set("active", false);
+    }
+
+    private void BtnProfileStandard_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_isTestingSpeed) return;
+        _speedStandardProfile = true;
+        BtnProfileQuick.Classes.Set("active", false);
+        BtnProfileStandard.Classes.Set("active", true);
+    }
+
+    private async void BtnStartSpeedTest_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_isTestingSpeed) return;
+
+        _isTestingSpeed = true;
+        _lastSpeedResult = null;
+        BtnStartSpeedTest.IsEnabled = false;
+        BtnStopSpeedTest.IsVisible = true;
+        BtnCopySpeedResult.IsEnabled = false;
+        SpeedTestResultBadge.IsVisible = false;
+
+        SpeedPingValue.Text = "—";
+        SpeedJitterValue.Text = "—";
+        SpeedDownloadValue.Text = "—";
+        SpeedUploadValue.Text = "—";
+        SpeedDownloadSub.Text = "Peak: —";
+        SpeedUploadSub.Text = "Peak: —";
+
+        SpeedTestProgressBar.Foreground = SolidColorBrush.Parse("#56b6c2");
+        SpeedTestProgressBar.Value = 0;
+        SpeedTestProgressBar.IsIndeterminate = true;
+        SpeedTestPercentText.Text = "0%";
+        SpeedTestLiveMbpsText.Text = "0.0 Mbps";
+        SpeedTestStatusText.Text = "Connecting to speed.cloudflare.com...";
+
+        ResetSpeedCharts(SpeedChartMode.Network);
+
+        _speedCts?.Dispose();
+        _speedCts = new CancellationTokenSource();
+
+        var engine = new SpeedTestEngine();
+        engine.MetaLoaded += meta => Dispatcher.UIThread.Post(() =>
+        {
+            SpeedMetaIsp.Text = meta.Isp;
+            SpeedMetaIp.Text = meta.ClientIp;
+            SpeedMetaLocation.Text = meta.Location;
+            SpeedMetaEdge.Text = meta.ServerColo;
+            SpeedServerPill.Text = $"speed.cloudflare.com · {meta.ServerColo}";
+        });
+        engine.ProgressChanged += p => Dispatcher.UIThread.Post(() => HandleSpeedTestProgress(p));
+        engine.LogReceived += line => Dispatcher.UIThread.Post(() => AppendLog(line));
+        engine.Completed += res => Dispatcher.UIThread.Post(() => HandleSpeedTestDone(res));
+
+        await engine.RunAsync(_speedStandardProfile, _speedCts.Token);
+    }
+
+    private void BtnStopSpeedTest_Click(object? sender, RoutedEventArgs e)
+    {
+        _speedCts?.Cancel();
+    }
+
+    private void HandleSpeedTestProgress(SpeedTestProgress p)
+    {
+        if (!_isTestingSpeed) return;
+
+        var pct = Math.Clamp(p.Percent, 0, 100);
+        SpeedTestProgressBar.IsIndeterminate = false;
+        SpeedTestProgressBar.Value = pct;
+        SpeedTestPercentText.Text = $"{Math.Round(pct)}%";
+        SpeedTestStatusText.Text = p.StatusText;
+
+        if (p.PingMs.HasValue)
+            SpeedPingValue.Text = p.PingMs.Value.ToString("0.0", CultureInfo.InvariantCulture);
+        if (p.JitterMs.HasValue)
+            SpeedJitterValue.Text = p.JitterMs.Value.ToString("0.0", CultureInfo.InvariantCulture);
+        if (p.DownloadMbps.HasValue)
+            SpeedDownloadValue.Text = p.DownloadMbps.Value.ToString("0.0", CultureInfo.InvariantCulture);
+        if (p.UploadMbps.HasValue)
+            SpeedUploadValue.Text = p.UploadMbps.Value.ToString("0.0", CultureInfo.InvariantCulture);
+
+        if (p.Phase == "download")
+        {
+            SpeedTestProgressBar.Foreground = SolidColorBrush.Parse("#61afef");
+            SpeedTestLiveMbpsText.Text = $"{p.InstantMbps:0.0} Mbps";
+            MainSpeedChart.SetTheme(SpeedChartTheme.Blue);
+            RecordSpeedSample(pct, p.InstantMbps, p.AvgMbps);
+        }
+        else if (p.Phase == "upload")
+        {
+            SpeedTestProgressBar.Foreground = SolidColorBrush.Parse("#56b6c2");
+            SpeedTestLiveMbpsText.Text = $"{p.InstantMbps:0.0} Mbps";
+            MainSpeedChart.SetTheme(SpeedChartTheme.Teal);
+            RecordSpeedSample(pct, p.InstantMbps, p.AvgMbps);
+        }
+    }
+
+    private void HandleSpeedTestDone(SpeedTestResult res)
+    {
+        _isTestingSpeed = false;
+        BtnStartSpeedTest.IsEnabled = true;
+        BtnStopSpeedTest.IsVisible = false;
+        SpeedTestProgressBar.IsIndeterminate = false;
+
+        if (res.Cancelled)
+        {
+            MainSpeedChart.SetTheme(SpeedChartTheme.Muted);
+            StyleResultBadge(SpeedTestResultBadge, "stopped", "■ STOPPED", "Speed test cancelled by user (Click to view Output Log)");
+            SpeedTestStatusText.Text = "Speed test cancelled by user.";
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(res.ErrorMessage))
+        {
+            MainSpeedChart.SetTheme(SpeedChartTheme.Red);
+            SpeedTestProgressBar.Foreground = SolidColorBrush.Parse("#e06c75");
+            StyleResultBadge(SpeedTestResultBadge, "error", "✕ ERROR", $"{res.ErrorMessage} (Click to view Output Log)");
+            SpeedTestStatusText.Text = $"Speed test failed: {res.ErrorMessage}";
+            return;
+        }
+
+        _lastSpeedResult = res;
+        BtnCopySpeedResult.IsEnabled = true;
+
+        SpeedPingValue.Text = res.PingMs.ToString("0.0", CultureInfo.InvariantCulture);
+        SpeedJitterValue.Text = res.JitterMs.ToString("0.0", CultureInfo.InvariantCulture);
+        SpeedDownloadValue.Text = res.DownloadMbps.ToString("0.0", CultureInfo.InvariantCulture);
+        SpeedUploadValue.Text = res.UploadMbps.ToString("0.0", CultureInfo.InvariantCulture);
+        SpeedDownloadSub.Text = $"Peak: {res.PeakDownloadMbps:0.0} Mbps · {FormatBytes(res.DownloadedBytes)}";
+        SpeedUploadSub.Text = $"Peak: {res.PeakUploadMbps:0.0} Mbps · {FormatBytes(res.UploadedBytes)}";
+
+        SpeedTestProgressBar.Foreground = SolidColorBrush.Parse("#98c379");
+        SpeedTestProgressBar.Value = 100;
+        SpeedTestPercentText.Text = "100%";
+        SpeedTestLiveMbpsText.Text = $"{res.DownloadMbps:0.0} ↓ / {res.UploadMbps:0.0} ↑ Mbps";
+        SpeedTestStatusText.Text = $"Done — {res.DownloadMbps:0.0} Mbps Down · {res.UploadMbps:0.0} Mbps Up · {res.PingMs:0.0} ms Ping";
+
+        MainSpeedChart.SetTheme(SpeedChartTheme.Green, 100);
+        StyleResultBadge(SpeedTestResultBadge, "success", "✓ DONE", "Internet speed test completed (Click to view Output Log)");
+    }
+
+    private async void BtnCopySpeedResult_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_lastSpeedResult is null || Clipboard is null) return;
+        var r = _lastSpeedResult;
+        var summary =
+            $"ZedCopy Speed Test ({DateTime.Now:yyyy-MM-dd HH:mm})\n" +
+            $"Download : {r.DownloadMbps:0.00} Mbps (Peak: {r.PeakDownloadMbps:0.00} Mbps)\n" +
+            $"Upload   : {r.UploadMbps:0.00} Mbps (Peak: {r.PeakUploadMbps:0.00} Mbps)\n" +
+            $"Ping     : {r.PingMs:0.0} ms (Jitter: {r.JitterMs:0.0} ms)\n" +
+            $"ISP      : {r.Meta.Isp} ({r.Meta.ClientIp})\n" +
+            $"Server   : {r.Meta.ServerColo} — {r.Meta.Location}";
+
+        try
+        {
+            await Clipboard.SetTextAsync(summary);
+            SpeedTestStatusText.Text = "Speed test result copied to clipboard.";
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[ERROR] Failed to copy result: {ex.Message}");
         }
     }
 
