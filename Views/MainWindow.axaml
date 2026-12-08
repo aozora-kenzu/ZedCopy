@@ -194,7 +194,7 @@
                 </Grid>
 
                 <TextBox x:Name="InputSource" Grid.Row="1" Classes="path-input" Margin="0,0,0,8"
-                         Watermark="Type a source path and press Enter, or drag &amp; drop..."
+                         PlaceholderText="Type a source path and press Enter, or drag &amp; drop..."
                          KeyDown="InputSource_KeyDown" />
 
                 <Border x:Name="DropAreaSource" Grid.Row="2" Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="6"
@@ -242,7 +242,7 @@
                 </Grid>
 
                 <TextBox x:Name="InputDest" Grid.Row="1" Classes="path-input" Margin="0,0,0,8"
-                         Watermark="Click below or drag &amp; drop destination folder (e.g. D:\Backup)..."
+                         PlaceholderText="Click below or drag &amp; drop destination folder (e.g. D:\Backup)..."
                          LostFocus="InputDest_LostFocus" KeyDown="InputDest_KeyDown" />
 
                 <Border x:Name="DropAreaDest" Grid.Row="2" Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="6"
@@ -327,7 +327,7 @@
 
               <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                 <TextBox x:Name="InputDelete" Grid.Column="0" Classes="path-input" Margin="0,0,6,0"
-                         Watermark="Type a file or folder path to delete, or drag &amp; drop below..."
+                         PlaceholderText="Type a file or folder path to delete, or drag &amp; drop below..."
                          KeyDown="InputDelete_KeyDown" />
                 <Button Grid.Column="1" Classes="secondary" Content="+ Add" Click="BtnAddDelete_Click" />
               </Grid>
