@@ -33,29 +33,29 @@
 
               <Border Width="1" Height="16" Background="#333842" Margin="2,0" />
 
-              <!-- Mode Switcher (3 Tabs) -->
+              <!-- Mode Switcher (3 Compact Tabs) -->
               <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="5" Padding="2">
                 <StackPanel Orientation="Horizontal" Spacing="2">
-                  <Button x:Name="TabCopy" Classes="mode-tab active" Click="TabCopy_Click">
+                  <Button x:Name="TabCopy" Classes="mode-tab active" Click="TabCopy_Click" ToolTip.Tip="Copy mode powered by Robocopy">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Path Data="M9 9 H20 A2 2 0 0 1 22 11 V20 A2 2 0 0 1 20 22 H11 A2 2 0 0 1 9 20 Z M5 15 H4 A2 2 0 0 1 2 13 V4 A2 2 0 0 1 4 2 H13 A2 2 0 0 1 15 4 V5"
                             Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
                             Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
-                      <TextBlock Text="Copy (Robocopy)" VerticalAlignment="Center" />
+                      <TextBlock Text="Copy" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
-                  <Button x:Name="TabDelete" Classes="mode-tab danger" Click="TabDelete_Click">
+                  <Button x:Name="TabDelete" Classes="mode-tab danger" Click="TabDelete_Click" ToolTip.Tip="Fast recursive file and folder deletion">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Path Data="M3 6 H21 M19 6 V20 A2 2 0 0 1 17 22 H7 A2 2 0 0 1 5 20 V6 M8 6 V4 A2 2 0 0 1 10 2 H14 A2 2 0 0 1 16 4 V6"
                             Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
                             Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
-                      <TextBlock Text="Delete (Fast Remove)" VerticalAlignment="Center" />
+                      <TextBlock Text="Delete" VerticalAlignment="Center" />
                       <Border x:Name="DeleteTabBadge" IsVisible="False" Background="#e06c75" CornerRadius="99" Padding="5,1">
                         <TextBlock x:Name="DeleteTabBadgeText" Text="0" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="Bold" Foreground="#14161a" />
                       </Border>
                     </StackPanel>
                   </Button>
-                  <Button x:Name="TabSpeed" Classes="mode-tab network" Click="TabSpeed_Click">
+                  <Button x:Name="TabSpeed" Classes="mode-tab network" Click="TabSpeed_Click" ToolTip.Tip="Native internet speed test (Ping, Download &amp; Upload)">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Path Data="M22 12 H18 L15 21 L9 3 L6 12 H2"
                             Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
@@ -67,33 +67,30 @@
               </Border>
             </StackPanel>
 
-            <!-- Right Titlebar Actions + Window Controls -->
+            <!-- Right Titlebar Icon Actions + Window Controls -->
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
-              <Button x:Name="BtnExplorerMenu" Classes="ghost" Click="BtnExplorerMenu_Click" ToolTip.Tip="Windows Explorer Right-Click Context Menu">
-                <StackPanel Orientation="Horizontal" Spacing="5">
+              <Button x:Name="BtnExplorerMenu" Classes="ghost" Width="30" Height="26" Padding="0" Click="BtnExplorerMenu_Click" ToolTip.Tip="Explorer Context Menu (HKCU)">
+                <Panel Width="18" Height="16">
                   <Path Data="M22 19 A2 2 0 0 1 20 21 H4 A2 2 0 0 1 2 19 V5 A2 2 0 0 1 4 3 H9 L11 6 H20 A2 2 0 0 1 22 8 Z"
                         Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
-                        Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
-                  <TextBlock Text="Explorer" VerticalAlignment="Center" />
-                  <Ellipse x:Name="ExplorerMenuDot" Width="7" Height="7" Fill="#98c379" IsVisible="False" />
-                </StackPanel>
+                        Width="13" Height="13" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <Ellipse x:Name="ExplorerMenuDot" Width="6" Height="6" Fill="#98c379" IsVisible="False"
+                           HorizontalAlignment="Right" VerticalAlignment="Top" />
+                </Panel>
               </Button>
-              <Button x:Name="BtnTutorial" Classes="ghost" Click="BtnTutorial_Click" ToolTip.Tip="How to use ZedCopy">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                  <Path Data="M2 3 H8 A4 4 0 0 1 12 7 V21 A3 3 0 0 0 9 18 H2 Z M22 3 H16 A4 4 0 0 0 12 7 V21 A3 3 0 0 1 15 18 H22 Z"
-                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
-                        Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
-                  <TextBlock Text="Tutorial Info" VerticalAlignment="Center" />
-                </StackPanel>
+              <Button x:Name="BtnTutorial" Classes="ghost" Width="30" Height="26" Padding="0" Click="BtnTutorial_Click" ToolTip.Tip="Tutorial Info &amp; Usage Guide">
+                <Path Data="M2 3 H8 A4 4 0 0 1 12 7 V21 A3 3 0 0 0 9 18 H2 Z M22 3 H16 A4 4 0 0 0 12 7 V21 A3 3 0 0 1 15 18 H22 Z"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                      Width="13" Height="13" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Button>
-              <Button x:Name="BtnAbout" Classes="ghost" Click="BtnAbout_Click" ToolTip.Tip="About ZedCopy &amp; Check Updates">
-                <StackPanel Orientation="Horizontal" Spacing="5">
+              <Button x:Name="BtnAbout" Classes="ghost" Width="30" Height="26" Padding="0" Click="BtnAbout_Click" ToolTip.Tip="About ZedCopy &amp; Check Updates">
+                <Panel Width="18" Height="16">
                   <Path Data="M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 Z M12 16 V12 M12 8 H12.01"
                         Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
-                        Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
-                  <TextBlock Text="About" VerticalAlignment="Center" />
-                  <Ellipse x:Name="AboutUpdateDot" Width="7" Height="7" Fill="#98c379" IsVisible="False" />
-                </StackPanel>
+                        Width="13" Height="13" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <Ellipse x:Name="AboutUpdateDot" Width="6" Height="6" Fill="#98c379" IsVisible="False"
+                           HorizontalAlignment="Right" VerticalAlignment="Top" />
+                </Panel>
               </Button>
 
               <Border Width="1" Height="16" Background="#333842" Margin="4,0" />
@@ -499,8 +496,8 @@
               <Grid RowDefinitions="Auto,*">
                 <Border Grid.Row="0" Background="#2b2f38" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="12,6" CornerRadius="6,6,0,0">
                   <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="SESSION HISTORY" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="#848b98" VerticalAlignment="Center" />
-                    <Button Classes="ghost" Content="Clear History" Padding="6,1" Click="BtnClearSpeedHistory_Click" />
+                    <TextBlock Grid.Column="0" Text="SESSION HISTORY" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="#848b98" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="ghost" Content="Clear History" Padding="6,1" Click="BtnClearSpeedHistory_Click" />
                   </Grid>
                 </Border>
                 <Panel Grid.Row="1">
@@ -998,7 +995,7 @@
               <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="12">
                 <StackPanel Spacing="5">
                   <TextBlock Text="4. Explorer Context Menu, Speed Graph &amp; Auto-Update" FontWeight="Bold" FontSize="12.5" Foreground="#61afef" />
-                  <TextBlock Text="• Click Explorer in the titlebar to enable right-click Mini Copy and Mini Delete (HKCU, no Admin)." FontSize="11.5" TextWrapping="Wrap" />
+                  <TextBlock Text="• Click the Folder icon in the titlebar to enable right-click Mini Copy and Mini Delete (HKCU, no Admin)." FontSize="11.5" TextWrapping="Wrap" />
                   <TextBlock Text="• Switch between SPEED GRAPH and OUTPUT LOG in the bottom drawer anytime." FontSize="11.5" TextWrapping="Wrap" />
                 </StackPanel>
               </Border>
