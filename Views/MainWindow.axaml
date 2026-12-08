@@ -1,0 +1,868 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:ZedCopy.Controls"
+        x:Class="ZedCopy.Views.MainWindow"
+        Title="ZedCopy — Fast Robocopy &amp; Delete"
+        Width="900"
+        Height="600"
+        MinWidth="680"
+        MinHeight="460"
+        WindowStartupLocation="CenterScreen"
+        WindowDecorations="Full"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="#1e2025">
+
+  <Panel>
+    <!-- ==================== FULL APP SHELL ==================== -->
+    <Border x:Name="AppShell" BorderBrush="#333842" BorderThickness="1" Background="#1e2025">
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+        <!-- Custom Frameless Titlebar -->
+        <Border Grid.Row="0" Height="38" Background="#24272e" BorderBrush="#333842" BorderThickness="0,0,0,1"
+                PointerPressed="Titlebar_PointerPressed" DoubleTapped="Titlebar_DoubleTapped">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8" Margin="12,0,0,0">
+              <TextBlock Text="⚡" Foreground="#61afef" FontSize="13" VerticalAlignment="Center" />
+              <TextBlock Text="ZedCopy" Foreground="#dcdfe4" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" />
+              <Border Background="#2461afef" BorderBrush="#4d61afef" BorderThickness="1" CornerRadius="3" Padding="5,1" VerticalAlignment="Center">
+                <TextBlock Text="ROBOCOPY" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="#61afef" />
+              </Border>
+
+              <Border Width="1" Height="16" Background="#333842" Margin="2,0" />
+
+              <!-- Mode Switcher -->
+              <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="5" Padding="2">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button x:Name="TabCopy" Classes="mode-tab active" Content="Copy (Robocopy)" Click="TabCopy_Click" />
+                  <Button x:Name="TabDelete" Classes="mode-tab danger" Click="TabDelete_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="Delete (Fast Remove)" VerticalAlignment="Center" />
+                      <Border x:Name="DeleteTabBadge" IsVisible="False" Background="#e06c75" CornerRadius="99" Padding="5,1">
+                        <TextBlock x:Name="DeleteTabBadgeText" Text="0" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="Bold" Foreground="#14161a" />
+                      </Border>
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- Right Titlebar Actions + Window Controls -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
+              <Button x:Name="BtnExplorerMenu" Classes="ghost" Click="BtnExplorerMenu_Click" ToolTip.Tip="Windows Explorer Right-Click Context Menu">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <TextBlock Text="Explorer" />
+                  <Ellipse x:Name="ExplorerMenuDot" Width="7" Height="7" Fill="#98c379" IsVisible="False" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="BtnTutorial" Classes="ghost" Content="Tutorial Info" Click="BtnTutorial_Click" ToolTip.Tip="How to use ZedCopy" />
+              <Button x:Name="BtnAbout" Classes="ghost" Click="BtnAbout_Click" ToolTip.Tip="About ZedCopy &amp; Check Updates">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <TextBlock Text="About" />
+                  <Ellipse x:Name="AboutUpdateDot" Width="7" Height="7" Fill="#98c379" IsVisible="False" />
+                </StackPanel>
+              </Button>
+
+              <Border Width="1" Height="16" Background="#333842" Margin="4,0" />
+
+              <Button Classes="win-btn" Content="─" Click="WinMin_Click" ToolTip.Tip="Minimize" />
+              <Button Classes="win-btn" Content="☐" Click="WinMax_Click" ToolTip.Tip="Maximize" />
+              <Button Classes="win-btn win-close" Content="✕" Click="WinClose_Click" ToolTip.Tip="Close" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Update Notification Banner -->
+        <Border x:Name="UpdateBanner" Grid.Row="1" IsVisible="False" Background="#1a98c379" BorderBrush="#5998c379" BorderThickness="0,0,0,1" Padding="12,5">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Ellipse Width="7" Height="7" Fill="#98c379" />
+              <TextBlock x:Name="UpdateBannerText" Text="New version available!" FontSize="12" Foreground="#dcdfe4" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Button x:Name="BtnBannerUpdate" Classes="update" Content="Update &amp; Restart" Click="BtnApplyUpdate_Click" />
+              <Button Classes="ghost" Content="About" Click="BtnAbout_Click" />
+              <Button Classes="ghost" Content="✕" Click="BtnBannerDismiss_Click" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- ==================== COPY VIEW ==================== -->
+        <Grid x:Name="ViewCopy" Grid.Row="2" RowDefinitions="Auto,*,Auto">
+          <!-- Options Toolbar -->
+          <Border Grid.Row="0" Background="#24272e" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="12,6">
+            <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="6">
+              <!-- /MT Threads -->
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="THREADS" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="SemiBold" Foreground="#848b98" VerticalAlignment="Center" />
+                <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="4" Padding="2">
+                  <StackPanel x:Name="MtPresetsPanel" Orientation="Horizontal" Spacing="2">
+                    <Button Classes="mt-preset" Tag="0" Content="Off" Click="MtPreset_Click" />
+                    <Button Classes="mt-preset" Tag="4" Content="4" Click="MtPreset_Click" />
+                    <Button Classes="mt-preset" Tag="8" Content="8" Click="MtPreset_Click" />
+                    <Button Classes="mt-preset active" Tag="16" Content="16" Click="MtPreset_Click" />
+                    <Button Classes="mt-preset" Tag="32" Content="32" Click="MtPreset_Click" />
+                    <Button Classes="mt-preset" Tag="64" Content="64" Click="MtPreset_Click" />
+                    <Button Classes="mt-preset" Tag="128" Content="128" Click="MtPreset_Click" />
+                  </StackPanel>
+                </Border>
+                <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="4" Padding="6,2">
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Text="/MT:" FontFamily="{StaticResource FontMono}" FontSize="11" Foreground="#848b98" VerticalAlignment="Center" />
+                    <TextBox x:Name="InputMtCustom" Text="16" Width="40" BorderThickness="0" Background="Transparent" Padding="0" MinHeight="20"
+                             FontFamily="{StaticResource FontMono}" FontSize="11" VerticalContentAlignment="Center"
+                             LostFocus="InputMtCustom_LostFocus" KeyDown="InputMtCustom_KeyDown" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <Border Width="1" Height="16" Background="#333842" VerticalAlignment="Center" />
+
+              <!-- Flags -->
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="FLAGS" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="SemiBold" Foreground="#848b98" VerticalAlignment="Center" />
+                <ToggleButton x:Name="FlagZ" Classes="flag-pill" IsChecked="True" Content="/Z" ToolTip.Tip="Restartable mode" Click="FlagOption_Changed" />
+                <ToggleButton x:Name="FlagE" Classes="flag-pill" IsChecked="True" Content="/E" ToolTip.Tip="Copy subdirectories, including empty folders" Click="FlagOption_Changed" />
+                <ToggleButton x:Name="FlagMir" Classes="flag-pill warn" IsChecked="False" Content="/MIR" ToolTip.Tip="Mirror (deletes destination files absent from source)" />
+              </StackPanel>
+
+              <Border Width="1" Height="16" Background="#333842" VerticalAlignment="Center" />
+
+              <!-- Conflict Mode -->
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="CONFLICT" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="SemiBold" Foreground="#848b98" VerticalAlignment="Center" />
+                <ComboBox x:Name="SelectConflictMode" SelectedIndex="0" FontSize="11" MinHeight="24" Padding="8,2"
+                          Background="#1e2025" BorderBrush="#333842" SelectionChanged="SelectConflictMode_SelectionChanged">
+                  <ComboBoxItem Tag="ask" Content="Ask (Windows Default)" />
+                  <ComboBoxItem Tag="overwrite" Content="Replace All" />
+                  <ComboBoxItem Tag="skip" Content="Skip Existing" />
+                  <ComboBoxItem Tag="newer" Content="Replace If Newer" />
+                  <ComboBoxItem Tag="smart" Content="Smart Sync (Robocopy)" />
+                </ComboBox>
+                <Button x:Name="BtnConflictHelp" Classes="secondary" Content="?" Width="24" Height="24" Padding="0"
+                        FontFamily="{StaticResource FontMono}" FontWeight="Bold" Click="BtnConflictHelp_Click"
+                        ToolTip.Tip="Compare conflict modes &amp; Robocopy behavior" />
+              </StackPanel>
+            </WrapPanel>
+          </Border>
+
+          <!-- 2-Step Side-by-Side Workspace -->
+          <Grid Grid.Row="1" ColumnDefinitions="*,36,*" Background="#1e2025">
+            <!-- Step 1: Source -->
+            <Border x:Name="PaneSource" Grid.Column="0" Padding="12,10" Background="Transparent" DragDrop.AllowDrop="True">
+              <Grid RowDefinitions="Auto,Auto,*">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                  <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                    <Border Width="18" Height="18" CornerRadius="4" Background="#2461afef" BorderBrush="#5961afef" BorderThickness="1">
+                      <TextBlock Text="1" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="Bold" Foreground="#61afef" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="SOURCE" FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" Foreground="#848b98" VerticalAlignment="Center" />
+                    <Border x:Name="SourceCountPill" IsVisible="False" Background="#2b2f38" BorderBrush="#333842" BorderThickness="1" CornerRadius="99" Padding="6,1">
+                      <TextBlock x:Name="SourceCountText" Text="0" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#dcdfe4" />
+                    </Border>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                    <Button Classes="ghost" Content="+ Files" Click="BtnBrowseSrcFiles_Click" />
+                    <Button Classes="ghost" Content="+ Folders" Click="BtnBrowseSrcFolders_Click" />
+                    <Button Classes="ghost" Content="Clear" Click="BtnClearSrc_Click" />
+                  </StackPanel>
+                </Grid>
+
+                <TextBox x:Name="InputSource" Grid.Row="1" Classes="path-input" Margin="0,0,0,8"
+                         Watermark="Type a source path and press Enter, or drag &amp; drop..."
+                         KeyDown="InputSource_KeyDown" />
+
+                <Border x:Name="DropAreaSource" Grid.Row="2" Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="6"
+                        Cursor="Hand" PointerPressed="DropAreaSource_PointerPressed">
+                  <Panel>
+                    <StackPanel x:Name="SourceEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" Margin="16">
+                      <TextBlock Text="Click to browse or drag &amp; drop Files / Folders" Foreground="#dcdfe4" FontWeight="Medium" HorizontalAlignment="Center" />
+                      <TextBlock Text="Supports multi-item drop &amp; automatic File vs Folder detection" Foreground="#848b98" FontSize="11" HorizontalAlignment="Center" />
+                      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
+                        <Button Classes="secondary" Content="Browse Files" Click="BtnBrowseSrcFiles_Click" />
+                        <Button Classes="secondary" Content="Browse Folders" Click="BtnBrowseSrcFolders_Click" />
+                      </StackPanel>
+                    </StackPanel>
+                    <ScrollViewer x:Name="SourceListScroll" IsVisible="False" Padding="6">
+                      <StackPanel x:Name="SourceListPanel" Spacing="4" />
+                    </ScrollViewer>
+                  </Panel>
+                </Border>
+              </Grid>
+            </Border>
+
+            <!-- Center Flow Connector -->
+            <Border Grid.Column="1" Background="#24272e" BorderBrush="#333842" BorderThickness="1,0">
+              <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+                <TextBlock Text="→" FontFamily="{StaticResource FontMono}" FontSize="14" Foreground="#61afef" HorizontalAlignment="Center" />
+                <Button Classes="secondary" Content="⇄" Width="24" Height="24" Padding="0" Click="BtnSwap_Click"
+                        ToolTip.Tip="Swap Source &amp; Destination (when 1 source is selected)" />
+              </StackPanel>
+            </Border>
+
+            <!-- Step 2: Destination -->
+            <Border x:Name="PaneDest" Grid.Column="2" Padding="12,10" Background="Transparent" DragDrop.AllowDrop="True">
+              <Grid RowDefinitions="Auto,Auto,*">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                  <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                    <Border Width="18" Height="18" CornerRadius="4" Background="#2498c379" BorderBrush="#5998c379" BorderThickness="1">
+                      <TextBlock Text="2" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="Bold" Foreground="#98c379" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="DESTINATION" FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" Foreground="#848b98" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                    <Button Classes="ghost" Content="Browse" Click="BtnBrowseDest_Click" />
+                    <Button Classes="ghost" Content="Clear" Click="BtnClearDest_Click" />
+                  </StackPanel>
+                </Grid>
+
+                <TextBox x:Name="InputDest" Grid.Row="1" Classes="path-input" Margin="0,0,0,8"
+                         Watermark="Click below or drag &amp; drop destination folder (e.g. D:\Backup)..."
+                         LostFocus="InputDest_LostFocus" KeyDown="InputDest_KeyDown" />
+
+                <Border x:Name="DropAreaDest" Grid.Row="2" Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="6"
+                        Cursor="Hand" PointerPressed="DropAreaDest_PointerPressed">
+                  <Panel>
+                    <StackPanel x:Name="DestEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" Margin="16">
+                      <TextBlock Text="Click to browse or drag &amp; drop a Destination Folder" Foreground="#dcdfe4" FontWeight="Medium" HorizontalAlignment="Center" />
+                      <TextBlock Text="If a file is dropped, its parent directory is selected automatically" Foreground="#848b98" FontSize="11" HorizontalAlignment="Center" />
+                    </StackPanel>
+                    <Border x:Name="DestCard" IsVisible="False" VerticalAlignment="Center" Margin="12" Padding="12"
+                            Background="#2b2f38" BorderBrush="#5998c379" BorderThickness="1" CornerRadius="5">
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="TARGET DIRECTORY" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="#98c379" />
+                        <TextBlock x:Name="DestPathDisplay" FontFamily="{StaticResource FontMono}" FontSize="12" Foreground="#dcdfe4" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                  </Panel>
+                </Border>
+              </Grid>
+            </Border>
+          </Grid>
+
+          <!-- Copy Action & Progress Bar -->
+          <Border Grid.Row="2" Background="#24272e" BorderBrush="#333842" BorderThickness="0,1" Padding="12,9">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <StackPanel Grid.Column="0" Spacing="5" VerticalAlignment="Center" Margin="0,0,14,0">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock x:Name="CopyStatusText" Grid.Column="0" Text="Ready — Select Source &amp; Destination" FontSize="11.5" Foreground="#848b98" TextTrimming="CharacterEllipsis" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                    <TextBlock x:Name="CopyPercentText" Text="0%" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#848b98" />
+                    <TextBlock x:Name="CopySpeedText" Text="0.0 MB/s" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#848b98" />
+                  </StackPanel>
+                </Grid>
+                <ProgressBar x:Name="CopyProgressBar" Minimum="0" Maximum="100" Value="0" Height="5" MinHeight="5" Background="#1e2025" Foreground="#61afef" CornerRadius="3" />
+              </StackPanel>
+
+              <Button x:Name="CopyResultBadge" Grid.Column="1" IsVisible="False" Margin="0,0,10,0" Padding="10,5"
+                      FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" Click="ResultBadge_Click"
+                      ToolTip.Tip="Click to view Output Log" />
+
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="BtnCancel" Classes="danger-outline" Content="Stop" IsVisible="False" Click="BtnCancel_Click" />
+                <Button x:Name="BtnStart" Classes="primary" Content="▶ Start Robocopy" Click="BtnStart_Click" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- ==================== DELETE VIEW ==================== -->
+        <Grid x:Name="ViewDelete" Grid.Row="2" IsVisible="False" RowDefinitions="Auto,*,Auto">
+          <Border Grid.Row="0" Background="#12e06c75" BorderBrush="#40e06c75" BorderThickness="0,0,0,1" Padding="12,7">
+            <TextBlock Text="⚠ Warning: Dropped folders will be deleted permanently along with all contents (bypasses Recycle Bin). Items wait safely in the queue until you click Apply Delete."
+                       Foreground="#e6a8ae" FontSize="11.5" TextWrapping="Wrap" />
+          </Border>
+
+          <Border x:Name="PaneDelete" Grid.Row="1" Padding="12,10" Background="#1e2025" DragDrop.AllowDrop="True">
+            <Grid RowDefinitions="Auto,Auto,*">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                  <Ellipse Width="7" Height="7" Fill="#e06c75" />
+                  <TextBlock Text="DELETE QUEUE" FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" Foreground="#848b98" VerticalAlignment="Center" />
+                  <Border x:Name="DeleteCountPill" IsVisible="False" Background="#24e06c75" BorderBrush="#59e06c75" BorderThickness="1" CornerRadius="99" Padding="6,1">
+                    <TextBlock x:Name="DeleteCountText" Text="0 items" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#e06c75" />
+                  </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                  <Button Classes="ghost" Content="+ Files" Click="BtnBrowseDelFiles_Click" />
+                  <Button Classes="ghost" Content="+ Folders" Click="BtnBrowseDelFolders_Click" />
+                  <Button Classes="ghost" Content="Clear Queue" Click="BtnClearDelete_Click" />
+                </StackPanel>
+              </Grid>
+
+              <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                <TextBox x:Name="InputDelete" Grid.Column="0" Classes="path-input" Margin="0,0,6,0"
+                         Watermark="Type a file or folder path to delete, or drag &amp; drop below..."
+                         KeyDown="InputDelete_KeyDown" />
+                <Button Grid.Column="1" Classes="secondary" Content="+ Add" Click="BtnAddDelete_Click" />
+              </Grid>
+
+              <Border x:Name="DropAreaDelete" Grid.Row="2" Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="6"
+                      Cursor="Hand" PointerPressed="DropAreaDelete_PointerPressed">
+                <Panel>
+                  <StackPanel x:Name="DeleteEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" Margin="16">
+                    <TextBlock Text="Click to browse or drag &amp; drop Files / Folders to stage for deletion" Foreground="#dcdfe4" FontWeight="Medium" HorizontalAlignment="Center" />
+                    <TextBlock Text="Safe staging: dropping does not delete immediately — review queue, then click Apply Delete" Foreground="#848b98" FontSize="11" HorizontalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
+                      <Button Classes="secondary" Content="Browse Files" Click="BtnBrowseDelFiles_Click" />
+                      <Button Classes="secondary" Content="Browse Folders" Click="BtnBrowseDelFolders_Click" />
+                    </StackPanel>
+                  </StackPanel>
+                  <ScrollViewer x:Name="DeleteListScroll" IsVisible="False" Padding="6">
+                    <StackPanel x:Name="DeleteListPanel" Spacing="4" />
+                  </ScrollViewer>
+                </Panel>
+              </Border>
+            </Grid>
+          </Border>
+
+          <!-- Delete Action Bar -->
+          <Border Grid.Row="2" Background="#24272e" BorderBrush="#333842" BorderThickness="0,1" Padding="12,9">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <StackPanel Grid.Column="0" Spacing="5" VerticalAlignment="Center" Margin="0,0,14,0">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock x:Name="DeleteStatusText" Grid.Column="0" Text="Ready — Drop files or folders into the delete queue" FontSize="11.5" Foreground="#848b98" TextTrimming="CharacterEllipsis" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                    <TextBlock x:Name="DeletePercentText" Text="0%" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#848b98" />
+                    <TextBlock x:Name="DeleteSpeedText" Text="0 items/s" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#848b98" />
+                  </StackPanel>
+                </Grid>
+                <ProgressBar x:Name="DeleteProgressBar" Minimum="0" Maximum="100" Value="0" Height="5" MinHeight="5" Background="#1e2025" Foreground="#e06c75" CornerRadius="3" />
+              </StackPanel>
+
+              <Button x:Name="DeleteResultBadge" Grid.Column="1" IsVisible="False" Margin="0,0,10,0" Padding="10,5"
+                      FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" Click="ResultBadge_Click"
+                      ToolTip.Tip="Click to view Output Log" />
+
+              <Button x:Name="BtnApplyDelete" Grid.Column="2" Classes="danger-solid" Content="Apply Delete" IsEnabled="False" Click="BtnApplyDelete_Click" />
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- ==================== BOTTOM DRAWER (SPEED GRAPH + OUTPUT LOG) ==================== -->
+        <Border x:Name="TerminalDrawer" Grid.Row="3" Height="152" Background="#181a1f">
+          <Grid RowDefinitions="26,*">
+            <Border Grid.Row="0" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="8,0,12,0">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button x:Name="TabDrawerSpeed" Classes="drawer-tab active" Content="SPEED GRAPH" Click="TabDrawerSpeed_Click" />
+                  <Button x:Name="TabDrawerLog" Classes="drawer-tab" Content="OUTPUT LOG" Click="TabDrawerLog_Click" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <Button x:Name="BtnToggleDrawer" Classes="ghost" Content="Minimize" Click="BtnToggleDrawer_Click" />
+                  <Button Classes="ghost" Content="Clear Log" Click="BtnClearLog_Click" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- Speed Graph Panel -->
+            <Grid x:Name="SpeedPanel" Grid.Row="1" RowDefinitions="Auto,*" Margin="12,6,12,8">
+              <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="16" Margin="0,0,0,5">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="Speed:" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="#848b98" />
+                  <TextBlock x:Name="ChartSpeedCurrent" Text="0.0 MB/s" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="#98c379" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="Average:" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="#848b98" />
+                  <TextBlock x:Name="ChartSpeedAvg" Text="0.0 MB/s" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="#61afef" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="Peak:" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="#848b98" />
+                  <TextBlock x:Name="ChartSpeedPeak" Text="0.0 MB/s" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="#e5c07b" />
+                </StackPanel>
+              </StackPanel>
+              <Border Grid.Row="1" BorderBrush="#333842" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+                <controls:SpeedChartControl x:Name="MainSpeedChart" Compact="False" />
+              </Border>
+            </Grid>
+
+            <!-- Output Log Panel -->
+            <TextBox x:Name="LogOutputBox" Grid.Row="1" IsVisible="False" IsReadOnly="True" AcceptsReturn="True"
+                     TextWrapping="Wrap" Background="Transparent" BorderThickness="0"
+                     FontFamily="{StaticResource FontMono}" FontSize="11" Foreground="#abb2bf"
+                     Padding="12,8" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- ==================== MINI COPY SHELL ==================== -->
+    <Border x:Name="MiniCopyShell" IsVisible="False" BorderBrush="#333842" BorderThickness="1" Background="#1e2025">
+      <Grid RowDefinitions="32,*,Auto">
+        <Border Grid.Row="0" Background="#24272e" BorderBrush="#333842" BorderThickness="0,0,0,1" PointerPressed="Titlebar_PointerPressed">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0" VerticalAlignment="Center">
+              <TextBlock Text="⚡" Foreground="#61afef" FontSize="12" />
+              <TextBlock Text="ZedCopy" FontWeight="SemiBold" FontSize="12" Foreground="#dcdfe4" />
+              <Border Background="#2461afef" BorderBrush="#4d61afef" BorderThickness="1" CornerRadius="3" Padding="5,1">
+                <TextBlock x:Name="MiniMtBadge" Text="/MT:16" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="#61afef" />
+              </Border>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+              <Button Classes="ghost" Content="Full UI" Click="BtnMiniExpand_Click" />
+              <Button Classes="win-btn" Height="32" Width="34" Content="─" Click="WinMin_Click" />
+              <Button Classes="win-btn win-close" Height="32" Width="34" Content="✕" Click="WinClose_Click" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="14,8" Spacing="6">
+          <TextBlock x:Name="MiniRouteText" Text="Preparing transfer..." FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#dcdfe4" TextTrimming="CharacterEllipsis" />
+          <Border Height="54" BorderBrush="#333842" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+            <controls:SpeedChartControl x:Name="MiniCopySpeedChart" Compact="True" />
+          </Border>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="MiniStatusText" Text="Reading clipboard..." FontSize="11.5" Foreground="#848b98" TextTrimming="CharacterEllipsis" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+              <TextBlock x:Name="MiniPercentText" Text="0%" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#848b98" />
+              <TextBlock x:Name="MiniSpeedText" Text="0.0 MB/s" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#848b98" />
+            </StackPanel>
+          </Grid>
+          <ProgressBar x:Name="MiniCopyProgressBar" Minimum="0" Maximum="100" Value="0" Height="6" MinHeight="6" Background="#1e2025" Foreground="#61afef" CornerRadius="3" />
+        </StackPanel>
+
+        <Border Grid.Row="2" Background="#24272e" BorderBrush="#333842" BorderThickness="0,1,0,0" Padding="12,7">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button x:Name="MiniCopyResultBadge" IsVisible="False" Padding="8,4" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Click="MiniResultBadge_Click" />
+              <CheckBox x:Name="ChkMiniAutoClose" Content="Auto-close on success" FontSize="11" Foreground="#848b98" Click="ChkMiniAutoClose_Click" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Button x:Name="BtnMiniStop" Classes="danger-outline" Content="Stop" IsVisible="False" Padding="10,4" Click="BtnCancel_Click" />
+              <Button x:Name="BtnMiniRetry" Classes="primary" Content="Start" IsVisible="False" Padding="10,4" Click="BtnMiniRetry_Click" />
+              <Button x:Name="BtnMiniDone" Classes="secondary" Content="Close" IsVisible="False" Padding="10,4" Click="WinClose_Click" />
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- ==================== MINI DELETE SHELL ==================== -->
+    <Border x:Name="MiniDeleteShell" IsVisible="False" BorderBrush="#333842" BorderThickness="1" Background="#1e2025">
+      <Grid RowDefinitions="32,*,Auto">
+        <Border Grid.Row="0" Background="#24272e" BorderBrush="#333842" BorderThickness="0,0,0,1" PointerPressed="Titlebar_PointerPressed">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0" VerticalAlignment="Center">
+              <TextBlock Text="🗑" Foreground="#e06c75" FontSize="12" />
+              <TextBlock Text="ZedCopy" FontWeight="SemiBold" FontSize="12" Foreground="#dcdfe4" />
+              <Border Background="#24e06c75" BorderBrush="#59e06c75" BorderThickness="1" CornerRadius="3" Padding="5,1">
+                <TextBlock Text="FAST DELETE" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="#e06c75" />
+              </Border>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+              <Button Classes="ghost" Content="Full UI" Click="BtnMiniExpand_Click" />
+              <Button Classes="win-btn" Height="32" Width="34" Content="─" Click="WinMin_Click" />
+              <Button Classes="win-btn win-close" Height="32" Width="34" Content="✕" Click="WinClose_Click" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="14,8" Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Border x:Name="MiniDelTargetBadgeBorder" Background="#24e06c75" BorderBrush="#59e06c75" BorderThickness="1" CornerRadius="3" Padding="5,1">
+              <TextBlock x:Name="MiniDelTargetBadge" Text="FOLDER" FontFamily="{StaticResource FontMono}" FontSize="9.5" FontWeight="Bold" Foreground="#e06c75" />
+            </Border>
+            <TextBlock x:Name="MiniDelTargetPath" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#dcdfe4" TextTrimming="CharacterEllipsis" MaxWidth="310" />
+            <TextBlock x:Name="MiniDelTargetWarn" Text="+ all contents" FontSize="10" Foreground="#e5c07b" VerticalAlignment="Center" IsVisible="False" />
+          </StackPanel>
+          <TextBlock Text="Permanent deletion (bypasses Recycle Bin). Click Apply Delete to confirm." FontSize="11" Foreground="#e5c07b" />
+          <Border Height="54" BorderBrush="#333842" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+            <controls:SpeedChartControl x:Name="MiniDelSpeedChart" Compact="True" />
+          </Border>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="MiniDelStatusText" Text="Ready to delete permanently" FontSize="11.5" Foreground="#848b98" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="MiniDelPercentText" Grid.Column="1" Text="0%" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="#848b98" />
+          </Grid>
+          <ProgressBar x:Name="MiniDelProgressBar" Minimum="0" Maximum="100" Value="0" Height="6" MinHeight="6" Background="#1e2025" Foreground="#e06c75" CornerRadius="3" />
+        </StackPanel>
+
+        <Border Grid.Row="2" Background="#24272e" BorderBrush="#333842" BorderThickness="0,1,0,0" Padding="12,7">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button x:Name="MiniDelResultBadge" IsVisible="False" Padding="8,4" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Click="MiniResultBadge_Click" />
+              <CheckBox x:Name="ChkMiniDelAutoClose" Content="Auto-close on success" FontSize="11" Foreground="#848b98" Click="ChkMiniDelAutoClose_Click" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Button x:Name="BtnMiniDelCancel" Classes="secondary" Content="Cancel" Padding="10,4" Click="WinClose_Click" />
+              <Button x:Name="BtnMiniDelApply" Classes="danger-solid" Content="Apply Delete" Padding="10,4" Click="BtnMiniDelApply_Click" />
+              <Button x:Name="BtnMiniDelDone" Classes="secondary" Content="Close" IsVisible="False" Padding="10,4" Click="WinClose_Click" />
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- ==================== MODAL: DELETE CONFIRMATION ==================== -->
+    <Border x:Name="DeleteConfirmModal" IsVisible="False" Background="#b80f1115" Padding="20">
+      <Border MaxWidth="500" VerticalAlignment="Center" HorizontalAlignment="Center" Width="500"
+              Background="#24272e" BorderBrush="#73e06c75" BorderThickness="1" CornerRadius="7">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Grid.Row="0" Background="#2b2f38" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="14,11" CornerRadius="7,7,0,0">
+            <TextBlock Text="⚠ Confirm Permanent Deletion" FontWeight="SemiBold" FontSize="13.5" Foreground="#dcdfe4" />
+          </Border>
+          <StackPanel Grid.Row="1" Margin="14" Spacing="10">
+            <TextBlock x:Name="ConfirmSummary" FontSize="12.5" FontWeight="Medium" Foreground="#dcdfe4" TextWrapping="Wrap" />
+            <Border Background="#1ae5c07b" BorderBrush="#4de5c07b" BorderThickness="1" CornerRadius="4" Padding="10,7">
+              <TextBlock Text="This action is permanent (bypasses the Recycle Bin) and folders will be deleted along with all their contents." FontSize="11.5" Foreground="#e5c07b" TextWrapping="Wrap" />
+            </Border>
+            <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="5" MaxHeight="170">
+              <ScrollViewer Padding="6">
+                <StackPanel x:Name="ConfirmListPanel" Spacing="4" />
+              </ScrollViewer>
+            </Border>
+          </StackPanel>
+          <Border Grid.Row="2" Background="#2b2f38" BorderBrush="#333842" BorderThickness="0,1,0,0" Padding="14,10" CornerRadius="0,0,7,7">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+              <Button Classes="secondary" Content="Cancel" Click="BtnConfirmCancel_Click" />
+              <Button Classes="danger-solid" Content="Yes, Delete Permanently" Click="BtnConfirmExecute_Click" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- ==================== MODAL: CONFLICT RESOLUTION ==================== -->
+    <Border x:Name="ConflictModal" IsVisible="False" Background="#b80f1115" Padding="16">
+      <Border MaxWidth="610" MaxHeight="520" VerticalAlignment="Center" HorizontalAlignment="Center" Width="580"
+              Background="#24272e" BorderBrush="#7361afef" BorderThickness="1" CornerRadius="7">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Grid.Row="0" Background="#24272e" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="14,10" CornerRadius="7,7,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Replace or Skip Files" FontWeight="SemiBold" FontSize="13.5" Foreground="#dcdfe4" VerticalAlignment="Center" />
+              <Button Classes="secondary" Content="✕" Width="26" Height="26" Padding="0" Click="BtnConflictCancel_Click" />
+            </Grid>
+          </Border>
+
+          <ScrollViewer Grid.Row="1" Padding="14,10">
+            <StackPanel Spacing="8">
+              <TextBlock x:Name="ConflictSummary" FontSize="12.5" FontWeight="SemiBold" Foreground="#dcdfe4" TextWrapping="Wrap" />
+              <WrapPanel x:Name="ConflictStatsPanel" Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" />
+
+              <Border x:Name="ConflictMirWarning" IsVisible="False" Background="#1ae5c07b" BorderBrush="#52e5c07b" BorderThickness="1" CornerRadius="4" Padding="9,6">
+                <TextBlock Text="Mirror (/MIR) is active: extra files in destination that do not exist in source will still be removed." FontSize="11" Foreground="#e5c07b" TextWrapping="Wrap" />
+              </Border>
+
+              <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="5">
+                <Grid RowDefinitions="Auto,*,Auto">
+                  <Border Grid.Row="0" Background="#2b2f38" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="9,5">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="CONFLICTING FILES — SOURCE VS DESTINATION" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="SemiBold" Foreground="#848b98" />
+                      <TextBlock x:Name="ConflictSampleCount" Grid.Column="1" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#848b98" />
+                    </Grid>
+                  </Border>
+                  <ScrollViewer Grid.Row="1" MaxHeight="145" Padding="5">
+                    <StackPanel x:Name="ConflictListPanel" Spacing="4" />
+                  </ScrollViewer>
+                  <Border x:Name="ConflictMoreBorder" Grid.Row="2" IsVisible="False" Background="#2b2f38" BorderBrush="#333842" BorderThickness="0,1,0,0" Padding="9,4">
+                    <TextBlock x:Name="ConflictMoreNote" FontSize="10.5" Foreground="#848b98" />
+                  </Border>
+                </Grid>
+              </Border>
+
+              <!-- 2x2 Action Choices -->
+              <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="7" RowSpacing="7">
+                <Button Grid.Row="0" Grid.Column="0" Classes="conflict-choice primary-choice" Tag="overwrite" Click="ConflictAction_Click">
+                  <StackPanel Spacing="3">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="Replace files in destination" FontSize="11.8" FontWeight="SemiBold" Foreground="#dcdfe4" />
+                      <Border Grid.Column="1" Background="#2b2f38" BorderBrush="#333842" BorderThickness="1" CornerRadius="3" Padding="5,1">
+                        <TextBlock Text="/IS /IT" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="#61afef" />
+                      </Border>
+                    </Grid>
+                    <TextBlock Text="Overwrite all matching files (same as Windows Replace)" FontSize="10.5" Foreground="#848b98" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Button>
+
+                <Button Grid.Row="0" Grid.Column="1" Classes="conflict-choice" Tag="skip" Click="ConflictAction_Click">
+                  <StackPanel Spacing="3">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="Skip existing files" FontSize="11.8" FontWeight="SemiBold" Foreground="#dcdfe4" />
+                      <Border Grid.Column="1" Background="#2b2f38" BorderBrush="#333842" BorderThickness="1" CornerRadius="3" Padding="5,1">
+                        <TextBlock Text="/XC /XN /XO" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="#61afef" />
+                      </Border>
+                    </Grid>
+                    <TextBlock Text="Keep destination files untouched; copy only new files" FontSize="10.5" Foreground="#848b98" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Button>
+
+                <Button Grid.Row="1" Grid.Column="0" Classes="conflict-choice" Tag="newer" Click="ConflictAction_Click">
+                  <StackPanel Spacing="3">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="Replace only older files" FontSize="11.8" FontWeight="SemiBold" Foreground="#dcdfe4" />
+                      <Border Grid.Column="1" Background="#2b2f38" BorderBrush="#333842" BorderThickness="1" CornerRadius="3" Padding="5,1">
+                        <TextBlock Text="/XO" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="#61afef" />
+                      </Border>
+                    </Grid>
+                    <TextBlock Text="Overwrite only when source file is newer than destination" FontSize="10.5" Foreground="#848b98" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Button>
+
+                <Button Grid.Row="1" Grid.Column="1" Classes="conflict-choice" Tag="smart" Click="ConflictAction_Click">
+                  <StackPanel Spacing="3">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="Smart Sync (Robocopy)" FontSize="11.8" FontWeight="SemiBold" Foreground="#dcdfe4" />
+                      <Border Grid.Column="1" Background="#2b2f38" BorderBrush="#333842" BorderThickness="1" CornerRadius="3" Padding="5,1">
+                        <TextBlock Text="Default" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="#61afef" />
+                      </Border>
+                    </Grid>
+                    <TextBlock Text="Skip exact matches; replace any modified files" FontSize="10.5" Foreground="#848b98" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </StackPanel>
+          </ScrollViewer>
+
+          <Border Grid.Row="2" Background="#24272e" BorderBrush="#333842" BorderThickness="0,1,0,0" Padding="14,10" CornerRadius="0,0,7,7">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Folders with matching names are merged automatically." FontSize="11" Foreground="#848b98" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="secondary" Content="Cancel" Click="BtnConflictCancel_Click" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- ==================== MODAL: CONFLICT HELP (?) ==================== -->
+    <Border x:Name="ConflictHelpModal" IsVisible="False" Background="#b80f1115" Padding="20">
+      <Border MaxWidth="620" Width="600" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="7">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Grid.Row="0" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="14,10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Conflict Mode Comparison Guide" FontWeight="SemiBold" FontSize="13.5" Foreground="#dcdfe4" VerticalAlignment="Center" />
+              <Button Classes="secondary" Content="✕" Width="26" Height="26" Padding="0" Click="BtnConflictHelpClose_Click" />
+            </Grid>
+          </Border>
+          <StackPanel Grid.Row="1" Margin="14" Spacing="10">
+            <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="11">
+              <TextBlock Text="How each CONFLICT setting behaves when destination already contains a file with the same name:" FontSize="12" Foreground="#dcdfe4" TextWrapping="Wrap" />
+            </Border>
+            <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="10">
+              <Grid ColumnDefinitions="1.6*,*,*,*,1.1*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="MODE" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#848b98" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="IDENTICAL" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#848b98" />
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="SRC NEWER" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#848b98" />
+                <TextBlock Grid.Row="0" Grid.Column="3" Text="DST NEWER" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#848b98" />
+                <TextBlock Grid.Row="0" Grid.Column="4" Text="FLAGS" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="#848b98" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Ask (Windows Default)" FontWeight="SemiBold" FontSize="11.5" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="Ask" Foreground="#61afef" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="1" Grid.Column="2" Text="Ask" Foreground="#61afef" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="1" Grid.Column="3" Text="Ask" Foreground="#61afef" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="1" Grid.Column="4" Text="Pre-scan" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Replace All" FontWeight="SemiBold" FontSize="11.5" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="Overwrite" Foreground="#e5c07b" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="2" Grid.Column="2" Text="Overwrite" Foreground="#e5c07b" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="2" Grid.Column="3" Text="Overwrite" Foreground="#e5c07b" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="2" Grid.Column="4" Text="/IS /IT" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Skip Existing" FontWeight="SemiBold" FontSize="11.5" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="Skip" Foreground="#98c379" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="3" Grid.Column="2" Text="Skip" Foreground="#98c379" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="3" Grid.Column="3" Text="Skip" Foreground="#98c379" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="3" Grid.Column="4" Text="/XC /XN /XO" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="Replace If Newer" FontWeight="SemiBold" FontSize="11.5" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="Skip" Foreground="#98c379" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="4" Grid.Column="2" Text="Overwrite" Foreground="#e5c07b" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="4" Grid.Column="3" Text="Skip" Foreground="#98c379" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="4" Grid.Column="4" Text="/XO" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="Smart Sync" FontWeight="SemiBold" FontSize="11.5" />
+                <TextBlock Grid.Row="5" Grid.Column="1" Text="Skip" Foreground="#98c379" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="5" Grid.Column="2" Text="Overwrite" Foreground="#e5c07b" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="5" Grid.Column="3" Text="Overwrite" Foreground="#e5c07b" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+                <TextBlock Grid.Row="5" Grid.Column="4" Text="Default" FontFamily="{StaticResource FontMono}" FontSize="10.5" />
+              </Grid>
+            </Border>
+            <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="11">
+              <TextBlock Text="Duplicate folders are merged safely — only individual conflicting files inside are affected, unless /MIR (Mirror) is explicitly enabled." FontSize="11.5" Foreground="#dcdfe4" TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+          <Border Grid.Row="2" BorderBrush="#333842" BorderThickness="0,1,0,0" Padding="14,10">
+            <Button Classes="primary" Content="Got It" HorizontalAlignment="Right" Click="BtnConflictHelpClose_Click" />
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- ==================== MODAL: EXPLORER CONTEXT MENU ==================== -->
+    <Border x:Name="ExplorerModal" IsVisible="False" Background="#b80f1115" Padding="20">
+      <Border MaxWidth="520" Width="520" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="7">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Grid.Row="0" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="14,10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Windows Explorer Context Menu" FontWeight="SemiBold" FontSize="13.5" Foreground="#dcdfe4" VerticalAlignment="Center" />
+              <Button Classes="secondary" Content="✕" Width="26" Height="26" Padding="0" Click="BtnCtxClose_Click" />
+            </Grid>
+          </Border>
+          <StackPanel Grid.Row="1" Margin="14" Spacing="10">
+            <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="11">
+              <TextBlock Text="Adds right-click shortcuts in Windows Explorer under your user profile (HKCU) — no Administrator rights required." FontSize="12" Foreground="#dcdfe4" TextWrapping="Wrap" />
+            </Border>
+
+            <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="12">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="3" Margin="0,0,12,0">
+                  <TextBlock Text="Paste here with ZedCopy (MINI MODE)" FontWeight="SemiBold" FontSize="12.5" />
+                  <TextBlock Text="Copy files/folders with Ctrl+C, then right-click inside a target folder to launch Mini Copy Mode automatically." FontSize="11.5" Foreground="#848b98" TextWrapping="Wrap" />
+                </StackPanel>
+                <CheckBox x:Name="ChkCtxPaste" Grid.Column="1" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+
+            <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="12">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="3" Margin="0,0,12,0">
+                  <TextBlock Text="Delete with ZedCopy (MINI MODE)" FontWeight="SemiBold" FontSize="12.5" />
+                  <TextBlock Text="Right-click any file or folder in Explorer to launch a compact Mini Delete popup and confirm permanent removal." FontSize="11.5" Foreground="#848b98" TextWrapping="Wrap" />
+                </StackPanel>
+                <CheckBox x:Name="ChkCtxDelete" Grid.Column="1" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+
+            <Border x:Name="CtxPathWarning" IsVisible="False" Background="#1ae5c07b" BorderBrush="#59e5c07b" BorderThickness="1" CornerRadius="5" Padding="10,8">
+              <TextBlock Text="Registered executable path differs from this portable ZedCopy.exe location. Click Apply Changes to update." FontSize="11.5" Foreground="#e5c07b" TextWrapping="Wrap" />
+            </Border>
+
+            <TextBlock x:Name="CtxStatusText" FontFamily="{StaticResource FontMono}" FontSize="11" Foreground="#848b98" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Row="2" BorderBrush="#333842" BorderThickness="0,1,0,0" Padding="14,10">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+              <Button Classes="secondary" Content="Close" Click="BtnCtxClose_Click" />
+              <Button x:Name="BtnCtxSave" Classes="primary" Content="Apply Changes" Click="BtnCtxSave_Click" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- ==================== MODAL: TUTORIAL INFO ==================== -->
+    <Border x:Name="TutorialModal" IsVisible="False" Background="#b80f1115" Padding="20">
+      <Border MaxWidth="610" MaxHeight="520" Width="600" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="7">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Grid.Row="0" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="14,10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="ZedCopy Usage Guide" FontWeight="SemiBold" FontSize="13.5" Foreground="#dcdfe4" VerticalAlignment="Center" />
+              <Button Classes="secondary" Content="✕" Width="26" Height="26" Padding="0" Click="BtnTutorialClose_Click" />
+            </Grid>
+          </Border>
+          <ScrollViewer Grid.Row="1" Padding="14">
+            <StackPanel Spacing="10">
+              <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="5">
+                  <TextBlock Text="1. Copy Mode (Fast Robocopy)" FontWeight="Bold" FontSize="12.5" Foreground="#61afef" />
+                  <TextBlock Text="• Add Source Items: Drag &amp; drop files or folders, click the drop area, or type a path and press Enter." FontSize="11.5" TextWrapping="Wrap" />
+                  <TextBlock Text="• Select Destination: Drop a target folder (dropping a file auto-selects its parent folder) or click Browse." FontSize="11.5" TextWrapping="Wrap" />
+                  <TextBlock Text="• Multi-Threading (/MT): Use 16–64 threads for SSD/NVMe with many small files, and 4–8 for HDDs." FontSize="11.5" TextWrapping="Wrap" />
+                  <TextBlock Text="• Conflict Control (Ask Default): Pre-scans destination and shows a Windows-style comparison dialog." FontSize="11.5" TextWrapping="Wrap" />
+                  <TextBlock Text="• Retry Protection: Automatically uses /R:2 /W:2 so locked files never hang the transfer indefinitely." FontSize="11.5" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="5">
+                  <TextBlock Text="2. Delete Mode (Safe Recursive Fast Remove)" FontWeight="Bold" FontSize="12.5" Foreground="#61afef" />
+                  <TextBlock Text="• Safe Staging: Dropping items never deletes immediately — review the queue and click Apply Delete." FontSize="11.5" TextWrapping="Wrap" />
+                  <TextBlock Text="• Symlink &amp; Drive-Root Safety: Clears read-only flags, blocks drive roots (C:\), and removes symlinks/junctions without deleting target folder contents." FontSize="11.5" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="5">
+                  <TextBlock Text="3. Explorer Context Menu, Speed Graph &amp; Auto-Update" FontWeight="Bold" FontSize="12.5" Foreground="#61afef" />
+                  <TextBlock Text="• Click Explorer in the titlebar to enable right-click Mini Copy and Mini Delete (HKCU, no Admin)." FontSize="11.5" TextWrapping="Wrap" />
+                  <TextBlock Text="• Switch between SPEED GRAPH and OUTPUT LOG in the bottom drawer anytime." FontSize="11.5" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="2" BorderBrush="#333842" BorderThickness="0,1,0,0" Padding="14,10">
+            <Button Classes="primary" Content="Got It, Close" HorizontalAlignment="Right" Click="BtnTutorialClose_Click" />
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- ==================== MODAL: ABOUT & AUTO-UPDATER ==================== -->
+    <Border x:Name="AboutModal" IsVisible="False" Background="#b80f1115" Padding="20">
+      <Border MaxWidth="580" MaxHeight="520" Width="560" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="#24272e" BorderBrush="#333842" BorderThickness="1" CornerRadius="7">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Grid.Row="0" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="14,10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="About ZedCopy" FontWeight="SemiBold" FontSize="13.5" Foreground="#dcdfe4" VerticalAlignment="Center" />
+              <Button Classes="secondary" Content="✕" Width="26" Height="26" Padding="0" Click="BtnAboutClose_Click" />
+            </Grid>
+          </Border>
+          <ScrollViewer Grid.Row="1" Padding="14">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Border Width="40" Height="40" CornerRadius="8" Background="#2461afef" BorderBrush="#5961afef" BorderThickness="1">
+                  <TextBlock Text="⚡" FontSize="18" Foreground="#61afef" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="ZedCopy Portable" FontSize="15" FontWeight="Bold" />
+                    <Border Background="#2498c379" BorderBrush="#6198c379" BorderThickness="1" CornerRadius="4" Padding="7,1">
+                      <TextBlock x:Name="AboutVersionPill" Text="v1.0.0" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="#98c379" />
+                    </Border>
+                  </StackPanel>
+                  <TextBlock Text="Portable Fast Robocopy &amp; Recursive Delete Manager (Zero WebView2)" FontSize="11.5" Foreground="#848b98" />
+                </StackPanel>
+              </StackPanel>
+
+              <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="3" Margin="0,0,10,0">
+                    <TextBlock Text="Application Update" FontWeight="SemiBold" FontSize="12.5" />
+                    <TextBlock x:Name="AboutUpdateStatus" Text="ZedCopy v1.0.0 is up to date" FontFamily="{StaticResource FontMono}" FontSize="11" Foreground="#848b98" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button x:Name="BtnCheckUpdate" Classes="secondary" Content="Check App Update" Click="BtnCheckUpdate_Click" />
+                    <Button x:Name="BtnApplyUpdate" Classes="update" Content="Update &amp; Restart" IsVisible="False" Click="BtnApplyUpdate_Click" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="6" Padding="12">
+                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="7">
+                  <TextBlock Grid.Row="0" Grid.Column="0" Text="Version" Foreground="#848b98" FontSize="12" />
+                  <TextBlock x:Name="AboutMetaVersion" Grid.Row="0" Grid.Column="1" Text="v1.0.0" FontFamily="{StaticResource FontMono}" Foreground="#56b6c2" FontSize="12" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="0" Text="Developer" Foreground="#848b98" FontSize="12" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="AKZ Team" FontSize="12" />
+
+                  <TextBlock Grid.Row="2" Grid.Column="0" Text="Website" Foreground="#848b98" FontSize="12" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="https://botsec.dev" FontFamily="{StaticResource FontMono}" Foreground="#61afef" FontSize="12" />
+
+                  <TextBlock Grid.Row="3" Grid.Column="0" Text="GitHub Repo" Foreground="#848b98" FontSize="12" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Text="https://github.com/aozora-kenzu/ZedCopy-Portable" FontFamily="{StaticResource FontMono}" Foreground="#61afef" FontSize="11.5" TextWrapping="Wrap" />
+
+                  <TextBlock Grid.Row="4" Grid.Column="0" Text="Built With" Foreground="#848b98" FontSize="12" />
+                  <TextBlock Grid.Row="4" Grid.Column="1" Text=".NET 10 + Avalonia UI 12 (Zero WebView2)" FontSize="12" />
+
+                  <TextBlock Grid.Row="5" Grid.Column="0" Text="License" Foreground="#848b98" FontSize="12" />
+                  <TextBlock Grid.Row="5" Grid.Column="1" Text="MIT License (Copyright © 2026 AKZ Team)" FontSize="12" />
+
+                  <TextBlock Grid.Row="6" Grid.Column="0" Text="App Folder" Foreground="#848b98" FontSize="12" />
+                  <TextBlock x:Name="AboutAppFolder" Grid.Row="6" Grid.Column="1" Text="." FontFamily="{StaticResource FontMono}" Foreground="#56b6c2" FontSize="11.5" TextWrapping="Wrap" />
+                </Grid>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="2" BorderBrush="#333842" BorderThickness="0,1,0,0" Padding="14,10">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="secondary" Content="Open GitHub" Click="BtnOpenGithub_Click" />
+                <Button Classes="secondary" Content="Contact Telegram" Click="BtnOpenTelegram_Click" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="primary" Content="Close" Click="BtnAboutClose_Click" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+  </Panel>
+</Window>

@@ -1,0 +1,268 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ZedCopy.App"
+             RequestedThemeVariant="Dark">
+
+  <Application.Resources>
+    <SolidColorBrush x:Key="BgBase" Color="#1e2025" />
+    <SolidColorBrush x:Key="BgSurface" Color="#24272e" />
+    <SolidColorBrush x:Key="BgElevated" Color="#2b2f38" />
+    <SolidColorBrush x:Key="BgHover" Color="#323742" />
+    <SolidColorBrush x:Key="BgTerminal" Color="#181a1f" />
+    <SolidColorBrush x:Key="BorderBrush" Color="#333842" />
+    <SolidColorBrush x:Key="BorderActive" Color="#569cd6" />
+    <SolidColorBrush x:Key="TextMain" Color="#dcdfe4" />
+    <SolidColorBrush x:Key="TextMuted" Color="#848b98" />
+    <SolidColorBrush x:Key="Accent" Color="#61afef" />
+    <SolidColorBrush x:Key="AccentBg" Color="#2461afef" />
+    <SolidColorBrush x:Key="Green" Color="#98c379" />
+    <SolidColorBrush x:Key="GreenBg" Color="#2498c379" />
+    <SolidColorBrush x:Key="Amber" Color="#e5c07b" />
+    <SolidColorBrush x:Key="AmberBg" Color="#1fe5c07b" />
+    <SolidColorBrush x:Key="Red" Color="#e06c75" />
+    <SolidColorBrush x:Key="RedBg" Color="#24e06c75" />
+    <SolidColorBrush x:Key="Teal" Color="#56b6c2" />
+    <FontFamily x:Key="FontMono">JetBrains Mono, Cascadia Code, Consolas, monospace</FontFamily>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{StaticResource BgBase}" />
+      <Setter Property="Foreground" Value="{StaticResource TextMain}" />
+      <Setter Property="FontFamily" Value="Inter, Segoe UI, sans-serif" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+
+    <Style Selector="Button">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- Ghost Button -->
+    <Style Selector="Button.ghost">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Padding" Value="7,3" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource BgElevated}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextMain}" />
+    </Style>
+
+    <!-- Primary Button -->
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="#14161a" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="13,6" />
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#74baf2" />
+      <Setter Property="Foreground" Value="#14161a" />
+    </Style>
+
+    <!-- Secondary Button -->
+    <Style Selector="Button.secondary">
+      <Setter Property="Background" Value="{StaticResource BgElevated}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{StaticResource TextMain}" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Padding" Value="11,5" />
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="Button.secondary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource BgHover}" />
+      <Setter Property="BorderBrush" Value="#464c59" />
+    </Style>
+
+    <!-- Danger Outline Button -->
+    <Style Selector="Button.danger-outline">
+      <Setter Property="Background" Value="#29e06c75" />
+      <Setter Property="BorderBrush" Value="#73e06c75" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{StaticResource Red}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="Button.danger-outline:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#40e06c75" />
+    </Style>
+
+    <!-- Danger Solid Button -->
+    <Style Selector="Button.danger-solid">
+      <Setter Property="Background" Value="{StaticResource Red}" />
+      <Setter Property="Foreground" Value="#14161a" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="13,6" />
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="Button.danger-solid:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#eb7f87" />
+      <Setter Property="Foreground" Value="#14161a" />
+    </Style>
+
+    <!-- Update Green Button -->
+    <Style Selector="Button.update">
+      <Setter Property="Background" Value="{StaticResource Green}" />
+      <Setter Property="Foreground" Value="#14161a" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="Button.update:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#a9cf8d" />
+      <Setter Property="Foreground" Value="#14161a" />
+    </Style>
+
+    <!-- Window Control Buttons -->
+    <Style Selector="Button.win-btn">
+      <Setter Property="Width" Value="38" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Button.win-btn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource BgHover}" />
+      <Setter Property="Foreground" Value="{StaticResource TextMain}" />
+    </Style>
+    <Style Selector="Button.win-close:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#c93b48" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+
+    <!-- Mode Tabs -->
+    <Style Selector="Button.mode-tab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Padding" Value="9,3" />
+      <Setter Property="CornerRadius" Value="3" />
+    </Style>
+    <Style Selector="Button.mode-tab.active">
+      <Setter Property="Background" Value="{StaticResource AccentBg}" />
+      <Setter Property="BorderBrush" Value="#5961afef" />
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="Button.mode-tab.danger.active">
+      <Setter Property="Background" Value="{StaticResource RedBg}" />
+      <Setter Property="BorderBrush" Value="#66e06c75" />
+      <Setter Property="Foreground" Value="{StaticResource Red}" />
+    </Style>
+
+    <!-- /MT Preset Buttons -->
+    <Style Selector="Button.mt-preset">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Padding" Value="7,2" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="CornerRadius" Value="3" />
+    </Style>
+    <Style Selector="Button.mt-preset:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource BgElevated}" />
+      <Setter Property="Foreground" Value="{StaticResource TextMain}" />
+    </Style>
+    <Style Selector="Button.mt-preset.active">
+      <Setter Property="Background" Value="{StaticResource AccentBg}" />
+      <Setter Property="BorderBrush" Value="#6661afef" />
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Drawer Tabs -->
+    <Style Selector="Button.drawer-tab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="9,3" />
+    </Style>
+    <Style Selector="Button.drawer-tab.active">
+      <Setter Property="Foreground" Value="{StaticResource TextMain}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+
+    <!-- Conflict Choice Cards -->
+    <Style Selector="Button.conflict-choice">
+      <Setter Property="Background" Value="{StaticResource BgBase}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="9,7" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.conflict-choice:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource BgElevated}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderActive}" />
+    </Style>
+    <Style Selector="Button.conflict-choice.primary-choice">
+      <Setter Property="Background" Value="#1461afef" />
+      <Setter Property="BorderBrush" Value="#7361afef" />
+    </Style>
+
+    <!-- Path Input TextBox -->
+    <Style Selector="TextBox.path-input">
+      <Setter Property="Background" Value="{StaticResource BgSurface}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{StaticResource TextMain}" />
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Padding" Value="9,5" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+
+    <!-- Flag ToggleButton -->
+    <Style Selector="ToggleButton.flag-pill">
+      <Setter Property="Background" Value="{StaticResource BgBase}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="ToggleButton.flag-pill:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentBg}" />
+      <Setter Property="BorderBrush" Value="#7361afef" />
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="ToggleButton.flag-pill.warn:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AmberBg}" />
+      <Setter Property="BorderBrush" Value="#80e5c07b" />
+      <Setter Property="Foreground" Value="{StaticResource Amber}" />
+    </Style>
+  </Application.Styles>
+</Application>
