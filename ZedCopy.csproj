@@ -12,10 +12,15 @@
     <Product>ZedCopy Portable</Product>
     <Authors>AKZ Team</Authors>
     <Description>Fast, lightweight portable Windows GUI for multi-threaded Robocopy (/MT:1-128) and safe recursive file/folder deletion built with .NET 10 and Avalonia UI 12 (Zero WebView2).</Description>
+    <ApplicationIcon Condition="Exists('Assets\icon.ico')">Assets\icon.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" Condition="Exists('Assets')" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.1" />

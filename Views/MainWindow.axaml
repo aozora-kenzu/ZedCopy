@@ -23,7 +23,9 @@
                 PointerPressed="Titlebar_PointerPressed" DoubleTapped="Titlebar_DoubleTapped">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8" Margin="12,0,0,0">
-              <TextBlock Text="⚡" Foreground="#61afef" FontSize="13" VerticalAlignment="Center" />
+              <Path Data="M13 2 L3 14 L12 14 L11 22 L21 10 L12 10 L13 2 Z"
+                    Stroke="#61afef" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"
+                    Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
               <TextBlock Text="ZedCopy" Foreground="#dcdfe4" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" />
               <Border Background="#2461afef" BorderBrush="#4d61afef" BorderThickness="1" CornerRadius="3" Padding="5,1" VerticalAlignment="Center">
                 <TextBlock Text="ROBOCOPY" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="#61afef" />
@@ -34,9 +36,19 @@
               <!-- Mode Switcher -->
               <Border Background="#1e2025" BorderBrush="#333842" BorderThickness="1" CornerRadius="5" Padding="2">
                 <StackPanel Orientation="Horizontal" Spacing="2">
-                  <Button x:Name="TabCopy" Classes="mode-tab active" Content="Copy (Robocopy)" Click="TabCopy_Click" />
+                  <Button x:Name="TabCopy" Classes="mode-tab active" Click="TabCopy_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Data="M9 9 H20 A2 2 0 0 1 22 11 V20 A2 2 0 0 1 20 22 H11 A2 2 0 0 1 9 20 Z M5 15 H4 A2 2 0 0 1 2 13 V4 A2 2 0 0 1 4 2 H13 A2 2 0 0 1 15 4 V5"
+                            Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                            Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
+                      <TextBlock Text="Copy (Robocopy)" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
                   <Button x:Name="TabDelete" Classes="mode-tab danger" Click="TabDelete_Click">
                     <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Data="M3 6 H21 M19 6 V20 A2 2 0 0 1 17 22 H7 A2 2 0 0 1 5 20 V6 M8 6 V4 A2 2 0 0 1 10 2 H14 A2 2 0 0 1 16 4 V6"
+                            Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                            Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
                       <TextBlock Text="Delete (Fast Remove)" VerticalAlignment="Center" />
                       <Border x:Name="DeleteTabBadge" IsVisible="False" Background="#e06c75" CornerRadius="99" Padding="5,1">
                         <TextBlock x:Name="DeleteTabBadgeText" Text="0" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="Bold" Foreground="#14161a" />
@@ -51,14 +63,27 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
               <Button x:Name="BtnExplorerMenu" Classes="ghost" Click="BtnExplorerMenu_Click" ToolTip.Tip="Windows Explorer Right-Click Context Menu">
                 <StackPanel Orientation="Horizontal" Spacing="5">
-                  <TextBlock Text="Explorer" />
+                  <Path Data="M22 19 A2 2 0 0 1 20 21 H4 A2 2 0 0 1 2 19 V5 A2 2 0 0 1 4 3 H9 L11 6 H20 A2 2 0 0 1 22 8 Z"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                        Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
+                  <TextBlock Text="Explorer" VerticalAlignment="Center" />
                   <Ellipse x:Name="ExplorerMenuDot" Width="7" Height="7" Fill="#98c379" IsVisible="False" />
                 </StackPanel>
               </Button>
-              <Button x:Name="BtnTutorial" Classes="ghost" Content="Tutorial Info" Click="BtnTutorial_Click" ToolTip.Tip="How to use ZedCopy" />
+              <Button x:Name="BtnTutorial" Classes="ghost" Click="BtnTutorial_Click" ToolTip.Tip="How to use ZedCopy">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Data="M2 3 H8 A4 4 0 0 1 12 7 V21 A3 3 0 0 0 9 18 H2 Z M22 3 H16 A4 4 0 0 0 12 7 V21 A3 3 0 0 1 15 18 H22 Z"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                        Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
+                  <TextBlock Text="Tutorial Info" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
               <Button x:Name="BtnAbout" Classes="ghost" Click="BtnAbout_Click" ToolTip.Tip="About ZedCopy &amp; Check Updates">
                 <StackPanel Orientation="Horizontal" Spacing="5">
-                  <TextBlock Text="About" />
+                  <Path Data="M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 Z M12 16 V12 M12 8 H12.01"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                        Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
+                  <TextBlock Text="About" VerticalAlignment="Center" />
                   <Ellipse x:Name="AboutUpdateDot" Width="7" Height="7" Fill="#98c379" IsVisible="False" />
                 </StackPanel>
               </Button>
@@ -260,7 +285,12 @@
 
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Button x:Name="BtnCancel" Classes="danger-outline" Content="Stop" IsVisible="False" Click="BtnCancel_Click" />
-                <Button x:Name="BtnStart" Classes="primary" Content="▶ Start Robocopy" Click="BtnStart_Click" />
+                <Button x:Name="BtnStart" Classes="primary" Click="BtnStart_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Data="M5 3 L19 12 L5 21 Z" Fill="#14161a" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" />
+                    <TextBlock Text="Start Robocopy" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </Grid>
           </Border>
@@ -269,8 +299,13 @@
         <!-- ==================== DELETE VIEW ==================== -->
         <Grid x:Name="ViewDelete" Grid.Row="2" IsVisible="False" RowDefinitions="Auto,*,Auto">
           <Border Grid.Row="0" Background="#12e06c75" BorderBrush="#40e06c75" BorderThickness="0,0,0,1" Padding="12,7">
-            <TextBlock Text="⚠ Warning: Dropped folders will be deleted permanently along with all contents (bypasses Recycle Bin). Items wait safely in the queue until you click Apply Delete."
-                       Foreground="#e6a8ae" FontSize="11.5" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Path Data="M10.29 3.86 L1.82 18 A2 2 0 0 0 3.53 21 H20.47 A2 2 0 0 0 22.18 18 L13.71 3.86 A2 2 0 0 0 10.29 3.86 Z M12 9 V13 M12 17 H12.01"
+                    Stroke="#e06c75" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                    Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
+              <TextBlock Text="Warning: Dropped folders will be deleted permanently along with all contents (bypasses Recycle Bin). Items wait safely in the queue until you click Apply Delete."
+                         Foreground="#e6a8ae" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </StackPanel>
           </Border>
 
           <Border x:Name="PaneDelete" Grid.Row="1" Padding="12,10" Background="#1e2025" DragDrop.AllowDrop="True">
@@ -334,7 +369,14 @@
                       FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" Click="ResultBadge_Click"
                       ToolTip.Tip="Click to view Output Log" />
 
-              <Button x:Name="BtnApplyDelete" Grid.Column="2" Classes="danger-solid" Content="Apply Delete" IsEnabled="False" Click="BtnApplyDelete_Click" />
+              <Button x:Name="BtnApplyDelete" Grid.Column="2" Classes="danger-solid" IsEnabled="False" Click="BtnApplyDelete_Click">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Data="M3 6 H21 M19 6 V20 A2 2 0 0 1 17 22 H7 A2 2 0 0 1 5 20 V6 M8 6 V4 A2 2 0 0 1 10 2 H14 A2 2 0 0 1 16 4 V6"
+                        Stroke="#14161a" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"
+                        Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
+                  <TextBlock Text="Apply Delete" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
             </Grid>
           </Border>
         </Grid>
@@ -392,7 +434,9 @@
         <Border Grid.Row="0" Background="#24272e" BorderBrush="#333842" BorderThickness="0,0,0,1" PointerPressed="Titlebar_PointerPressed">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0" VerticalAlignment="Center">
-              <TextBlock Text="⚡" Foreground="#61afef" FontSize="12" />
+              <Path Data="M13 2 L3 14 L12 14 L11 22 L21 10 L12 10 L13 2 Z"
+                    Stroke="#61afef" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"
+                    Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
               <TextBlock Text="ZedCopy" FontWeight="SemiBold" FontSize="12" Foreground="#dcdfe4" />
               <Border Background="#2461afef" BorderBrush="#4d61afef" BorderThickness="1" CornerRadius="3" Padding="5,1">
                 <TextBlock x:Name="MiniMtBadge" Text="/MT:16" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="#61afef" />
@@ -443,7 +487,9 @@
         <Border Grid.Row="0" Background="#24272e" BorderBrush="#333842" BorderThickness="0,0,0,1" PointerPressed="Titlebar_PointerPressed">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0" VerticalAlignment="Center">
-              <TextBlock Text="🗑" Foreground="#e06c75" FontSize="12" />
+              <Path Data="M3 6 H21 M19 6 V20 A2 2 0 0 1 17 22 H7 A2 2 0 0 1 5 20 V6 M8 6 V4 A2 2 0 0 1 10 2 H14 A2 2 0 0 1 16 4 V6"
+                    Stroke="#e06c75" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                    Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
               <TextBlock Text="ZedCopy" FontWeight="SemiBold" FontSize="12" Foreground="#dcdfe4" />
               <Border Background="#24e06c75" BorderBrush="#59e06c75" BorderThickness="1" CornerRadius="3" Padding="5,1">
                 <TextBlock Text="FAST DELETE" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="#e06c75" />
@@ -498,7 +544,12 @@
               Background="#24272e" BorderBrush="#73e06c75" BorderThickness="1" CornerRadius="7">
         <Grid RowDefinitions="Auto,*,Auto">
           <Border Grid.Row="0" Background="#2b2f38" BorderBrush="#333842" BorderThickness="0,0,0,1" Padding="14,11" CornerRadius="7,7,0,0">
-            <TextBlock Text="⚠ Confirm Permanent Deletion" FontWeight="SemiBold" FontSize="13.5" Foreground="#dcdfe4" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Path Data="M10.29 3.86 L1.82 18 A2 2 0 0 0 3.53 21 H20.47 A2 2 0 0 0 22.18 18 L13.71 3.86 A2 2 0 0 0 10.29 3.86 Z M12 9 V13 M12 17 H12.01"
+                    Stroke="#e06c75" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                    Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" />
+              <TextBlock Text="Confirm Permanent Deletion" FontWeight="SemiBold" FontSize="13.5" Foreground="#dcdfe4" VerticalAlignment="Center" />
+            </StackPanel>
           </Border>
           <StackPanel Grid.Row="1" Margin="14" Spacing="10">
             <TextBlock x:Name="ConfirmSummary" FontSize="12.5" FontWeight="Medium" Foreground="#dcdfe4" TextWrapping="Wrap" />
@@ -800,7 +851,9 @@
             <StackPanel Spacing="10">
               <StackPanel Orientation="Horizontal" Spacing="12">
                 <Border Width="40" Height="40" CornerRadius="8" Background="#2461afef" BorderBrush="#5961afef" BorderThickness="1">
-                  <TextBlock Text="⚡" FontSize="18" Foreground="#61afef" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <Path Data="M13 2 L3 14 L12 14 L11 22 L21 10 L12 10 L13 2 Z"
+                        Stroke="#61afef" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"
+                        Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <StackPanel VerticalAlignment="Center" Spacing="2">
                   <StackPanel Orientation="Horizontal" Spacing="8">
