@@ -114,6 +114,17 @@ public sealed class AppPrefs
     public bool FlagE { get; set; } = true;
     public bool MiniAutoClose { get; set; }
     public string ConflictMode { get; set; } = "ask";
+
+    // Window & workspace state restoration
+    public double? WindowWidth { get; set; }
+    public double? WindowHeight { get; set; }
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
+    public bool WindowMaximized { get; set; }
+    public string ActiveMode { get; set; } = "copy";
+    public bool DrawerCollapsed { get; set; }
+    public string ActiveDrawerTab { get; set; } = "speed";
+    public bool SpeedStandardProfile { get; set; }
 }
 
 public sealed class SpeedTestMeta

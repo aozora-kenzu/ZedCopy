@@ -6,6 +6,8 @@ namespace ZedCopy.Services;
 public static class PrefsService
 {
     private static readonly string[] ValidConflictModes = ["ask", "overwrite", "skip", "newer", "smart"];
+    private static readonly string[] ValidAppModes = ["copy", "delete", "speed"];
+    private static readonly string[] ValidDrawerTabs = ["speed", "log"];
 
     private static string GetPrefsPath()
     {
@@ -32,6 +34,18 @@ public static class PrefsService
 
             if (string.IsNullOrWhiteSpace(prefs.ConflictMode) || !ValidConflictModes.Contains(prefs.ConflictMode))
                 prefs.ConflictMode = "ask";
+
+            if (string.IsNullOrWhiteSpace(prefs.ActiveMode) || !ValidAppModes.Contains(prefs.ActiveMode))
+                prefs.ActiveMode = "copy";
+
+            if (string.IsNullOrWhiteSpace(prefs.ActiveDrawerTab) || !ValidDrawerTabs.Contains(prefs.ActiveDrawerTab))
+                prefs.ActiveDrawerTab = "speed";
+
+            if (prefs.WindowWidth is < 720 or > 10000)
+                prefs.WindowWidth = null;
+
+            if (prefs.WindowHeight is < 460 or > 10000)
+                prefs.WindowHeight = null;
 
             return prefs;
         }

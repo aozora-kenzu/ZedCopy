@@ -37,6 +37,14 @@ public sealed partial class MainWindow : Window
     private string _destPath = string.Empty;
     private bool _speedStandardProfile;
 
+    // Saved Full-UI window geometry & state
+    private double _savedNormalWidth = 920;
+    private double _savedNormalHeight = 610;
+    private int? _savedNormalX;
+    private int? _savedNormalY;
+    private bool _savedMaximized;
+    private bool _isInitializing = true;
+
     private bool _isRunning;
     private bool _isCheckingConflicts;
     private bool _isDeleting;
@@ -68,10 +76,14 @@ public sealed partial class MainWindow : Window
         WireDragDrop();
         KeyDown += MainWindow_KeyDown;
         Opened += MainWindow_Opened;
+        Closing += MainWindow_Closing;
+        SizeChanged += MainWindow_SizeChanged;
+        PositionChanged += MainWindow_PositionChanged;
 
         LoadPreferences();
         InitAppMetadata();
         ApplyInitialStartupMode();
+        _isInitializing = false;
     }
 
     private void TryLoadWindowIcon()
@@ -187,10 +199,99 @@ public sealed partial class MainWindow : Window
                 AddDeletePaths(_startupContext.Sources);
             EnterMiniDeleteMode();
         }
+        else
+        {
+            RestoreFullWindowState();
+        }
+    }
+
+    private void RestoreFullWindowState()
+    {
+        Width = Math.Max(MinWidth, _savedNormalWidth);
+        Height = Math.Max(MinHeight, _savedNormalHeight);
+
+        if (_savedNormalX.HasValue && _savedNormalY.HasValue && IsPositionOnAnyScreen(_savedNormalX.Value, _savedNormalY.Value))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Position = new PixelPoint(_savedNormalX.Value, _savedNormalY.Value);
+        }
+
+        if (_savedMaximized)
+        {
+            WindowState = WindowState.Maximized;
+        }
+    }
+
+    private bool IsPositionOnAnyScreen(int x, int y)
+    {
+        try
+        {
+            var probe = new PixelPoint(x + 60, y + 30);
+            foreach (var screen in Screens.All)
+            {
+                if (screen.WorkingArea.Contains(probe))
+                    return true;
+            }
+        }
+        catch
+        {
+            // Fall back to CenterScreen if screens cannot be queried
+        }
+        return false;
+    }
+
+    private void MainWindow_SizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (_isInitializing || _isMiniMode) return;
+        if (WindowState == WindowState.Normal && e.NewSize.Width >= MinWidth && e.NewSize.Height >= MinHeight)
+        {
+            _savedNormalWidth = e.NewSize.Width;
+            _savedNormalHeight = e.NewSize.Height;
+        }
+    }
+
+    private void MainWindow_PositionChanged(object? sender, PixelPointEventArgs e)
+    {
+        if (_isInitializing || _isMiniMode) return;
+        if (WindowState == WindowState.Normal)
+        {
+            _savedNormalX = e.Point.X;
+            _savedNormalY = e.Point.Y;
+        }
+    }
+
+    private void MainWindow_Closing(object? sender, WindowClosingEventArgs e)
+    {
+        if (!_isMiniMode)
+        {
+            if (WindowState == WindowState.Maximized)
+            {
+                _savedMaximized = true;
+            }
+            else if (WindowState == WindowState.Normal)
+            {
+                _savedMaximized = false;
+                if (ClientSize.Width >= MinWidth && ClientSize.Height >= MinHeight)
+                {
+                    _savedNormalWidth = ClientSize.Width;
+                    _savedNormalHeight = ClientSize.Height;
+                }
+                _savedNormalX = Position.X;
+                _savedNormalY = Position.Y;
+            }
+            // If closed while Minimized, keep the previous _savedMaximized & normal geometry intact
+        }
+
+        SavePreferences();
     }
 
     private async void MainWindow_Opened(object? sender, EventArgs e)
     {
+        if (!_isMiniMode && _savedMaximized && WindowState != WindowState.Maximized)
+        {
+            WindowState = WindowState.Maximized;
+        }
+
         if (_startupContext.Mode == "paste")
         {
             if (_startupContext.AutoStart && _sourceItems.Count > 0 && !string.IsNullOrEmpty(_destPath))
@@ -268,8 +369,10 @@ public sealed partial class MainWindow : Window
                 Topmost = false;
                 MinWidth = 720;
                 MinHeight = 460;
-                Width = 920;
-                Height = 610;
+                Width = Math.Max(720, _savedNormalWidth);
+                Height = Math.Max(460, _savedNormalHeight);
+                if (_savedMaximized)
+                    WindowState = WindowState.Maximized;
                 break;
         }
     }
@@ -343,6 +446,9 @@ public sealed partial class MainWindow : Window
                     : SpeedChartMode.Copy;
             ResetSpeedCharts(chartMode);
         }
+
+        if (!_isInitializing && !_isMiniMode)
+            SavePreferences();
     }
 
     private void TabCopy_Click(object? sender, RoutedEventArgs e) => SwitchMode("copy");
@@ -360,6 +466,24 @@ public sealed partial class MainWindow : Window
         ChkMiniAutoClose.IsChecked = prefs.MiniAutoClose;
         ChkMiniDelAutoClose.IsChecked = prefs.MiniAutoClose;
         _conflictMode = prefs.ConflictMode;
+
+        _savedNormalWidth = prefs.WindowWidth ?? 920;
+        _savedNormalHeight = prefs.WindowHeight ?? 610;
+        _savedNormalX = prefs.WindowX;
+        _savedNormalY = prefs.WindowY;
+        _savedMaximized = prefs.WindowMaximized;
+
+        _speedStandardProfile = prefs.SpeedStandardProfile;
+        BtnProfileQuick.Classes.Set("active", !_speedStandardProfile);
+        BtnProfileStandard.Classes.Set("active", _speedStandardProfile);
+
+        _drawerCollapsed = prefs.DrawerCollapsed;
+        TerminalDrawer.Height = _drawerCollapsed ? 26 : 152;
+        BtnToggleDrawer.Content = _drawerCollapsed ? "Expand" : "Minimize";
+        SwitchDrawerTab(prefs.ActiveDrawerTab);
+
+        if (_startupContext.Mode == "normal")
+            SwitchMode(prefs.ActiveMode);
 
         SyncMtUI();
         for (int i = 0; i < SelectConflictMode.Items.Count; i++)
@@ -380,7 +504,16 @@ public sealed partial class MainWindow : Window
             FlagZ = FlagZ.IsChecked == true,
             FlagE = FlagE.IsChecked == true,
             MiniAutoClose = ChkMiniAutoClose.IsChecked == true,
-            ConflictMode = _conflictMode
+            ConflictMode = _conflictMode,
+            WindowWidth = _savedNormalWidth,
+            WindowHeight = _savedNormalHeight,
+            WindowX = _savedNormalX,
+            WindowY = _savedNormalY,
+            WindowMaximized = _savedMaximized,
+            ActiveMode = _activeMode,
+            DrawerCollapsed = _drawerCollapsed,
+            ActiveDrawerTab = _activeDrawerTab,
+            SpeedStandardProfile = _speedStandardProfile
         });
     }
 
@@ -434,6 +567,7 @@ public sealed partial class MainWindow : Window
 
     private void SelectConflictMode_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        if (_isInitializing) return;
         if (SelectConflictMode?.SelectedItem is ComboBoxItem item && item.Tag is string mode)
         {
             _conflictMode = mode;
@@ -880,6 +1014,9 @@ public sealed partial class MainWindow : Window
 
         if (!_drawerCollapsed && !isSpeed)
             FlushLogToUi();
+
+        if (!_isInitializing)
+            SavePreferences();
     }
 
     private void ExpandAndShowLog()
@@ -912,6 +1049,7 @@ public sealed partial class MainWindow : Window
         BtnToggleDrawer.Content = _drawerCollapsed ? "Expand" : "Minimize";
         if (!_drawerCollapsed && _activeDrawerTab == "log")
             FlushLogToUi();
+        SavePreferences();
     }
 
     private void BtnClearLog_Click(object? sender, RoutedEventArgs e) => ClearLogs();
@@ -1662,6 +1800,7 @@ public sealed partial class MainWindow : Window
         _speedStandardProfile = false;
         BtnProfileQuick.Classes.Set("active", true);
         BtnProfileStandard.Classes.Set("active", false);
+        SavePreferences();
     }
 
     private void BtnProfileStandard_Click(object? sender, RoutedEventArgs e)
@@ -1670,6 +1809,7 @@ public sealed partial class MainWindow : Window
         _speedStandardProfile = true;
         BtnProfileQuick.Classes.Set("active", false);
         BtnProfileStandard.Classes.Set("active", true);
+        SavePreferences();
     }
 
     private void BtnClearSpeedHistory_Click(object? sender, RoutedEventArgs e)
