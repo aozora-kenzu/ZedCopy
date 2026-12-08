@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using ZedCopy.Controls;
@@ -57,6 +58,7 @@ public sealed partial class MainWindow : Window
 
         // Avalonia 12.2 native frameless chrome without system titlebar buttons
         WindowDrawnDecorations.SetTitleBarDecorations(this, TitleBarDecorations.None);
+        TryLoadWindowIcon();
 
         WireDragDrop();
         KeyDown += MainWindow_KeyDown;
@@ -65,6 +67,23 @@ public sealed partial class MainWindow : Window
         LoadPreferences();
         InitAppMetadata();
         ApplyInitialStartupMode();
+    }
+
+    private void TryLoadWindowIcon()
+    {
+        try
+        {
+            var uri = new Uri("avares://ZedCopy/Assets/icon.ico");
+            if (AssetLoader.Exists(uri))
+            {
+                using var stream = AssetLoader.Open(uri);
+                Icon = new WindowIcon(stream);
+            }
+        }
+        catch
+        {
+            // Optional embedded asset
+        }
     }
 
     private void WireDragDrop()
