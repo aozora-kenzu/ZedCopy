@@ -262,6 +262,11 @@ public sealed partial class MainWindow : Window
 
     private void MainWindow_Closing(object? sender, WindowClosingEventArgs e)
     {
+        // Ensure active child processes (robocopy.exe) and background tasks stop cleanly on exit
+        _copyCts?.Cancel();
+        _speedCts?.Cancel();
+        CancelMiniAutoClose();
+
         if (!_isMiniMode)
         {
             if (WindowState == WindowState.Maximized)
@@ -279,7 +284,6 @@ public sealed partial class MainWindow : Window
                 _savedNormalX = Position.X;
                 _savedNormalY = Position.Y;
             }
-            // If closed while Minimized, keep the previous _savedMaximized & normal geometry intact
         }
 
         SavePreferences();
@@ -949,18 +953,21 @@ public sealed partial class MainWindow : Window
 
     private async void DropAreaSource_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         if (e.Source is Control c && IsInsideButtonOrRow(c)) return;
         await BrowseFilesAsync("Select Source Files", AddSourcePaths);
     }
 
     private async void DropAreaDest_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         if (e.Source is Control c && IsInsideButtonOrRow(c)) return;
         await BrowseFoldersAsync("Select Destination Folder", false, p => SetDestination(p[0]));
     }
 
     private async void DropAreaDelete_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         if (e.Source is Control c && IsInsideButtonOrRow(c)) return;
         await BrowseFilesAsync("Select Files to Delete", AddDeletePaths);
     }
@@ -1140,6 +1147,18 @@ public sealed partial class MainWindow : Window
     private async Task StartCopyOperationAsync()
     {
         if (_isRunning || _isCheckingConflicts) return;
+
+        // Commit typed paths even if the user clicked Start without pressing Enter
+        if (_sourceItems.Count == 0 && !string.IsNullOrWhiteSpace(InputSource.Text))
+        {
+            var pendingSrc = InputSource.Text;
+            InputSource.Text = string.Empty;
+            AddSourcePaths([pendingSrc]);
+        }
+        if (string.IsNullOrEmpty(_destPath) && !string.IsNullOrWhiteSpace(InputDest.Text))
+        {
+            SetDestination(InputDest.Text);
+        }
 
         if (_sourceItems.Count == 0 || string.IsNullOrEmpty(_destPath))
         {
@@ -1325,7 +1344,10 @@ public sealed partial class MainWindow : Window
             var m = SummarySpeedRegex.Match(lines[i]);
             if (m.Success && double.TryParse(m.Groups[1].Value.Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out var mbMin))
             {
-                CopySpeedText.Text = $"{mbMin / 60.0:0.0} MB/s";
+                var speedText = $"{mbMin / 60.0:0.0} MB/s";
+                CopySpeedText.Text = speedText;
+                if (_isMiniMode)
+                    MiniSpeedText.Text = speedText;
                 break;
             }
         }

@@ -61,18 +61,20 @@ public sealed class RobocopyEngine
         var lastLogFlushMs = -1000L;
         var logBatch = new List<string>(128);
         var logLock = new object();
+        var progressLock = new object();
 
         long completedBytes = 0;
         long priorSourcesBytes = 0;
         long maxEmittedBytes = 0;
         long completedFiles = 0;
         long errorCount = 0;
+        long ioWrittenThisSource = 0;
         var inFlightSizes = new Queue<long>();
         var speedSamples = new Queue<(double TimeSec, long Bytes)>();
         speedSamples.Enqueue((0, 0));
         double activeFilePct = 0;
         string currentFileName = string.Empty;
-        int worstExitCode = 0;
+        int combinedExitCode = 0;
 
         void FlushLogs()
         {
@@ -110,54 +112,62 @@ public sealed class RobocopyEngine
                 LogBatchReceived?.Invoke(toEmit);
         }
 
-        void EmitProgress(bool force, long effectiveCompletedBytes)
+        void EmitProgress(bool force)
         {
-            var inFlightFront = inFlightSizes.Count > 0 ? inFlightSizes.Peek() : 0L;
-            var partial = (long)(inFlightFront * (activeFilePct / 100.0));
-            var rawDone = effectiveCompletedBytes + partial;
-            var clamped = totalBytes > 0 ? Math.Min(rawDone, totalBytes) : rawDone;
-            var doneBytes = Math.Max(clamped, maxEmittedBytes);
-            maxEmittedBytes = doneBytes;
-
-            var rawPercent = totalBytes > 0
-                ? (doneBytes / (double)totalBytes) * 100.0
-                : totalFiles > 0
-                    ? (completedFiles / (double)totalFiles) * 100.0
-                    : 0.0;
-            var percent = Math.Min(rawPercent, 99.0);
-
-            var nowMs = sw.ElapsedMilliseconds;
-            if (!force && nowMs - lastEmitMs < 75)
-                return;
-
-            var nowSec = Math.Max(sw.Elapsed.TotalSeconds, 0.05);
-            var avgSpeedMbs = (doneBytes / (1024.0 * 1024.0)) / nowSec;
-
-            speedSamples.Enqueue((nowSec, doneBytes));
-            while (speedSamples.Count > 1 && nowSec - speedSamples.Peek().TimeSec > 1.2)
-                speedSamples.Dequeue();
-
-            double speedMbs = avgSpeedMbs;
-            if (speedSamples.Count > 0)
+            CopyProgress? snapshot = null;
+            lock (progressLock)
             {
-                var (oldestSec, oldestBytes) = speedSamples.Peek();
-                var winSec = nowSec - oldestSec;
-                if (winSec >= 0.15)
-                    speedMbs = (Math.Max(0, doneBytes - oldestBytes) / (1024.0 * 1024.0)) / winSec;
+                var effectiveCompletedBytes = Math.Max(completedBytes, priorSourcesBytes + ioWrittenThisSource);
+                var inFlightFront = inFlightSizes.Count > 0 ? inFlightSizes.Peek() : 0L;
+                var partial = (long)(inFlightFront * (activeFilePct / 100.0));
+                var rawDone = effectiveCompletedBytes + partial;
+                var clamped = totalBytes > 0 ? Math.Min(rawDone, totalBytes) : rawDone;
+                var doneBytes = Math.Max(clamped, maxEmittedBytes);
+                maxEmittedBytes = doneBytes;
+
+                var rawPercent = totalBytes > 0
+                    ? (doneBytes / (double)totalBytes) * 100.0
+                    : totalFiles > 0
+                        ? (completedFiles / (double)totalFiles) * 100.0
+                        : 0.0;
+                var percent = Math.Min(rawPercent, 99.0);
+
+                var nowMs = sw.ElapsedMilliseconds;
+                if (!force && nowMs - lastEmitMs < 75)
+                    return;
+
+                var nowSec = Math.Max(sw.Elapsed.TotalSeconds, 0.05);
+                var avgSpeedMbs = (doneBytes / (1024.0 * 1024.0)) / nowSec;
+
+                speedSamples.Enqueue((nowSec, doneBytes));
+                while (speedSamples.Count > 1 && nowSec - speedSamples.Peek().TimeSec > 1.2)
+                    speedSamples.Dequeue();
+
+                double speedMbs = avgSpeedMbs;
+                if (speedSamples.Count > 0)
+                {
+                    var (oldestSec, oldestBytes) = speedSamples.Peek();
+                    var winSec = nowSec - oldestSec;
+                    if (winSec >= 0.15)
+                        speedMbs = (Math.Max(0, doneBytes - oldestBytes) / (1024.0 * 1024.0)) / winSec;
+                }
+
+                lastEmitMs = nowMs;
+                snapshot = new CopyProgress
+                {
+                    Percent = percent,
+                    DoneFiles = Math.Min(completedFiles, Math.Max(totalFiles, completedFiles)),
+                    TotalFiles = totalFiles,
+                    DoneBytes = doneBytes,
+                    TotalBytes = totalBytes,
+                    SpeedMbs = speedMbs,
+                    AvgSpeedMbs = avgSpeedMbs,
+                    CurrentFile = currentFileName
+                };
             }
 
-            lastEmitMs = nowMs;
-            ProgressChanged?.Invoke(new CopyProgress
-            {
-                Percent = percent,
-                DoneFiles = Math.Min(completedFiles, Math.Max(totalFiles, completedFiles)),
-                TotalFiles = totalFiles,
-                DoneBytes = doneBytes,
-                TotalBytes = totalBytes,
-                SpeedMbs = speedMbs,
-                AvgSpeedMbs = avgSpeedMbs,
-                CurrentFile = currentFileName
-            });
+            if (snapshot is not null)
+                ProgressChanged?.Invoke(snapshot);
         }
 
         foreach (var src in options.Sources)
@@ -254,11 +264,15 @@ public sealed class RobocopyEngine
                 if (proc is null)
                 {
                     PushLog("[ERROR] Failed to launch robocopy.exe");
-                    worstExitCode = Math.Max(worstExitCode, 16);
+                    combinedExitCode |= 16;
                     continue;
                 }
 
-                long ioWrittenThisSource = 0;
+                lock (progressLock)
+                {
+                    ioWrittenThisSource = 0;
+                }
+
                 using var sourceCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
                 var stderrTask = Task.Run(async () =>
@@ -290,9 +304,11 @@ public sealed class RobocopyEngine
                             var written = Win32Interop.QueryProcessWriteBytes(proc.Handle);
                             if (written.HasValue)
                             {
-                                ioWrittenThisSource = Math.Max(ioWrittenThisSource, written.Value);
-                                var eff = Math.Max(completedBytes, priorSourcesBytes + ioWrittenThisSource);
-                                EmitProgress(false, eff);
+                                lock (progressLock)
+                                {
+                                    ioWrittenThisSource = Math.Max(ioWrittenThisSource, written.Value);
+                                }
+                                EmitProgress(false);
                             }
                         }
                     }
@@ -319,12 +335,20 @@ public sealed class RobocopyEngine
                         TryKill(proc);
                         sourceCts.Cancel();
                         FlushLogs();
+
+                        long snapFiles, snapBytes;
+                        lock (progressLock)
+                        {
+                            snapFiles = completedFiles;
+                            snapBytes = Math.Max(maxEmittedBytes, completedBytes);
+                        }
+
                         Completed?.Invoke(new RobocopyDone
                         {
                             ExitCode = -1,
-                            DoneFiles = completedFiles,
+                            DoneFiles = snapFiles,
                             TotalFiles = totalFiles,
-                            DoneBytes = Math.Max(maxEmittedBytes, completedBytes),
+                            DoneBytes = snapBytes,
                             ErrorCount = Interlocked.Read(ref errorCount),
                             Cancelled = true
                         });
@@ -361,21 +385,23 @@ public sealed class RobocopyEngine
                                         double.TryParse(trimmed[..^1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pct) &&
                                         pct is >= 0 and <= 100)
                                     {
-                                        if (pct >= 100.0)
+                                        lock (progressLock)
                                         {
-                                            if (inFlightSizes.Count > 0)
+                                            if (pct >= 100.0)
                                             {
-                                                completedBytes += inFlightSizes.Dequeue();
-                                                completedFiles++;
+                                                if (inFlightSizes.Count > 0)
+                                                {
+                                                    completedBytes += inFlightSizes.Dequeue();
+                                                    completedFiles++;
+                                                }
+                                                activeFilePct = 0.0;
                                             }
-                                            activeFilePct = 0.0;
+                                            else
+                                            {
+                                                activeFilePct = pct;
+                                            }
                                         }
-                                        else
-                                        {
-                                            activeFilePct = pct;
-                                        }
-                                        var eff = Math.Max(completedBytes, priorSourcesBytes + ioWrittenThisSource);
-                                        EmitProgress(false, eff);
+                                        EmitProgress(false);
                                     }
                                     else
                                     {
@@ -384,19 +410,21 @@ public sealed class RobocopyEngine
                                         {
                                             if (!isExtra)
                                             {
-                                                currentFileName = fileName;
-                                                if (useMt || has100 || isAlreadyDone || bytes == 0)
+                                                lock (progressLock)
                                                 {
-                                                    completedBytes += bytes;
-                                                    completedFiles++;
-                                                    activeFilePct = 0.0;
+                                                    currentFileName = fileName;
+                                                    if (useMt || has100 || isAlreadyDone || bytes == 0)
+                                                    {
+                                                        completedBytes += bytes;
+                                                        completedFiles++;
+                                                        activeFilePct = 0.0;
+                                                    }
+                                                    else
+                                                    {
+                                                        inFlightSizes.Enqueue(bytes);
+                                                    }
                                                 }
-                                                else
-                                                {
-                                                    inFlightSizes.Enqueue(bytes);
-                                                }
-                                                var eff = Math.Max(completedBytes, priorSourcesBytes + ioWrittenThisSource);
-                                                EmitProgress(false, eff);
+                                                EmitProgress(false);
                                             }
                                         }
                                     }
@@ -417,20 +445,24 @@ public sealed class RobocopyEngine
                 await Task.WhenAll(stderrTask, ioPollTask);
                 await proc.WaitForExitAsync(CancellationToken.None);
 
-                worstExitCode = Math.Max(worstExitCode, proc.ExitCode);
+                if (proc.ExitCode > 0)
+                    combinedExitCode |= proc.ExitCode;
 
-                while (inFlightSizes.Count > 0)
+                lock (progressLock)
                 {
-                    completedBytes += inFlightSizes.Dequeue();
-                    completedFiles++;
+                    while (inFlightSizes.Count > 0)
+                    {
+                        completedBytes += inFlightSizes.Dequeue();
+                        completedFiles++;
+                    }
+                    activeFilePct = 0.0;
+                    priorSourcesBytes = Math.Max(priorSourcesBytes + ioWrittenThisSource, completedBytes);
                 }
-                activeFilePct = 0.0;
-                priorSourcesBytes = Math.Max(priorSourcesBytes + ioWrittenThisSource, completedBytes);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 PushLog($"[ERROR] Failed to launch robocopy: {ex.Message}");
-                worstExitCode = Math.Max(worstExitCode, 16);
+                combinedExitCode |= 16;
             }
             finally
             {
@@ -441,32 +473,40 @@ public sealed class RobocopyEngine
         FlushLogs();
         var totalErrors = Interlocked.Read(ref errorCount);
 
+        long finalCompletedFiles, finalCompletedBytes, finalMaxEmitted;
+        lock (progressLock)
+        {
+            finalCompletedFiles = completedFiles;
+            finalCompletedBytes = completedBytes;
+            finalMaxEmitted = maxEmittedBytes;
+        }
+
         if (ct.IsCancellationRequested)
         {
             Completed?.Invoke(new RobocopyDone
             {
                 ExitCode = -1,
-                DoneFiles = completedFiles,
+                DoneFiles = finalCompletedFiles,
                 TotalFiles = totalFiles,
-                DoneBytes = Math.Max(maxEmittedBytes, completedBytes),
+                DoneBytes = Math.Max(finalMaxEmitted, finalCompletedBytes),
                 ErrorCount = totalErrors,
                 Cancelled = true
             });
             return;
         }
 
-        if (worstExitCode is >= 0 and <= 7)
+        if (combinedExitCode is >= 0 and <= 7)
         {
             var elapsed = Math.Max(sw.Elapsed.TotalSeconds, 0.05);
             // Avoid fake speed spikes when exitCode == 0 (already in sync, 0 bytes copied)
-            var transferredBytes = worstExitCode == 0 ? completedBytes : Math.Max(totalBytes, completedBytes);
+            var transferredBytes = combinedExitCode == 0 ? finalCompletedBytes : Math.Max(totalBytes, finalCompletedBytes);
             var speedMbs = (transferredBytes / (1024.0 * 1024.0)) / elapsed;
-            var finalBytes = Math.Max(totalBytes, completedBytes);
+            var finalBytes = Math.Max(totalBytes, finalCompletedBytes);
 
             ProgressChanged?.Invoke(new CopyProgress
             {
                 Percent = 100.0,
-                DoneFiles = Math.Max(totalFiles, completedFiles),
+                DoneFiles = Math.Max(totalFiles, finalCompletedFiles),
                 TotalFiles = totalFiles,
                 DoneBytes = finalBytes,
                 TotalBytes = finalBytes,
@@ -478,10 +518,10 @@ public sealed class RobocopyEngine
 
         Completed?.Invoke(new RobocopyDone
         {
-            ExitCode = worstExitCode,
-            DoneFiles = worstExitCode is >= 0 and <= 7 ? Math.Max(totalFiles, completedFiles) : completedFiles,
+            ExitCode = combinedExitCode,
+            DoneFiles = combinedExitCode is >= 0 and <= 7 ? Math.Max(totalFiles, finalCompletedFiles) : finalCompletedFiles,
             TotalFiles = totalFiles,
-            DoneBytes = completedBytes,
+            DoneBytes = finalCompletedBytes,
             ErrorCount = totalErrors,
             Cancelled = false
         });

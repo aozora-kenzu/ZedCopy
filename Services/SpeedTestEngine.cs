@@ -263,12 +263,15 @@ public sealed class SpeedTestEngine
             });
         }
 
-        rtts.Sort();
-        double finalPing = rtts.Count >= 4
-            ? rtts.Skip(1).Take(rtts.Count - 2).Average()
-            : rtts.Average();
+        // Compute chronological jitter BEFORE sorting for trimmed-mean ping
+        var finalJitter = ComputeJitter(rtts);
+        var sorted = new List<double>(rtts);
+        sorted.Sort();
+        double finalPing = sorted.Count >= 4
+            ? sorted.Skip(1).Take(sorted.Count - 2).Average()
+            : sorted.Average();
 
-        return (finalPing, ComputeJitter(rtts));
+        return (finalPing, finalJitter);
     }
 
     private static double ComputeJitter(List<double> samples)
@@ -338,6 +341,9 @@ public sealed class SpeedTestEngine
         {
             while (await timer.WaitForNextTickAsync(phaseToken))
             {
+                if (workers.All(w => w.IsCompleted))
+                    break;
+
                 var nowSec = Math.Max(sw.Elapsed.TotalSeconds, 0.05);
                 var bytesNow = Interlocked.Read(ref totalBytes);
                 var avgMbps = (bytesNow * 8.0) / 1_000_000.0 / nowSec;
@@ -443,6 +449,9 @@ public sealed class SpeedTestEngine
         {
             while (await timer.WaitForNextTickAsync(phaseToken))
             {
+                if (workers.All(w => w.IsCompleted))
+                    break;
+
                 var nowSec = Math.Max(sw.Elapsed.TotalSeconds, 0.05);
                 var bytesNow = Interlocked.Read(ref totalBytes);
                 var avgMbps = (bytesNow * 8.0) / 1_000_000.0 / nowSec;
