@@ -1,0 +1,11 @@
+bin/
+obj/
+dist/
+release-assets/
+*.user
+*.suo
+*.update.tmp.exe
+.vs/
+.idea/
+.DS_Store
+Thumbs.db
