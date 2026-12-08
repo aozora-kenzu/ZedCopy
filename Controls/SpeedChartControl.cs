@@ -8,10 +8,18 @@ namespace ZedCopy.Controls;
 public enum SpeedChartTheme
 {
     Blue,
+    Teal,
     Green,
     Amber,
     Red,
     Muted
+}
+
+public enum SpeedChartMode
+{
+    Copy,
+    Delete,
+    Network
 }
 
 public sealed class SpeedChartControl : Control
@@ -21,7 +29,7 @@ public sealed class SpeedChartControl : Control
     private double _currentSpeed;
     private double _avgSpeed;
     private double _peakSpeed;
-    private bool _isDeleteMode;
+    private SpeedChartMode _mode = SpeedChartMode.Copy;
     private SpeedChartTheme _theme = SpeedChartTheme.Blue;
 
     public bool Compact { get; set; }
@@ -29,18 +37,23 @@ public sealed class SpeedChartControl : Control
     public double CurrentSpeed => _currentSpeed;
     public double AverageSpeed => _avgSpeed;
     public double PeakSpeed => _peakSpeed;
-    public bool IsDeleteMode => _isDeleteMode;
+    public SpeedChartMode Mode => _mode;
     public int PointCount => _points.Count;
 
-    public void Reset(bool deleteMode)
+    public void Reset(SpeedChartMode mode)
     {
-        _isDeleteMode = deleteMode;
+        _mode = mode;
         _points.Clear();
         _chartPct = 0;
         _currentSpeed = 0;
         _avgSpeed = 0;
         _peakSpeed = 0;
-        _theme = deleteMode ? SpeedChartTheme.Red : SpeedChartTheme.Blue;
+        _theme = mode switch
+        {
+            SpeedChartMode.Delete => SpeedChartTheme.Red,
+            SpeedChartMode.Network => SpeedChartTheme.Teal,
+            _ => SpeedChartTheme.Blue
+        };
         InvalidateVisual();
     }
 
@@ -79,18 +92,20 @@ public sealed class SpeedChartControl : Control
         InvalidateVisual();
     }
 
-    public string FormatSpeed(double val)
+    public string FormatSpeed(double val) => _mode switch
     {
-        if (_isDeleteMode)
-        {
-            var rounded = val >= 10 ? Math.Round(val).ToString("N0", CultureInfo.InvariantCulture) : val.ToString("0.0", CultureInfo.InvariantCulture);
-            return $"{rounded} items/s";
-        }
-        return $"{val.ToString("0.0", CultureInfo.InvariantCulture)} MB/s";
-    }
+        SpeedChartMode.Delete => $"{(val >= 10 ? Math.Round(val).ToString("N0", CultureInfo.InvariantCulture) : val.ToString("0.0", CultureInfo.InvariantCulture))} items/s",
+        SpeedChartMode.Network => $"{val.ToString("0.0", CultureInfo.InvariantCulture)} Mbps",
+        _ => $"{val.ToString("0.0", CultureInfo.InvariantCulture)} MB/s"
+    };
 
     private (Color Backdrop, Color FillTop, Color FillBot, Color Stroke) GetPalette() => _theme switch
     {
+        SpeedChartTheme.Teal => (
+            Color.FromArgb(41, 86, 182, 194),
+            Color.FromArgb(214, 86, 182, 194),
+            Color.FromArgb(102, 86, 182, 194),
+            Color.Parse("#7fd4df")),
         SpeedChartTheme.Green => (
             Color.FromArgb(41, 152, 195, 121),
             Color.FromArgb(209, 152, 195, 121),

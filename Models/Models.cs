@@ -115,3 +115,39 @@ public sealed class AppPrefs
     public bool MiniAutoClose { get; set; }
     public string ConflictMode { get; set; } = "ask";
 }
+
+public sealed class SpeedTestMeta
+{
+    public string ClientIp { get; set; } = "—";
+    public string Isp { get; set; } = "—";
+    public string Location { get; set; } = "—";
+    public string ServerColo { get; set; } = "Cloudflare Edge";
+}
+
+public sealed class SpeedTestProgress
+{
+    public string Phase { get; set; } = "ping"; // "meta" | "ping" | "download" | "upload"
+    public double Percent { get; set; }
+    public double? PingMs { get; set; }
+    public double? JitterMs { get; set; }
+    public double? DownloadMbps { get; set; }
+    public double? UploadMbps { get; set; }
+    public double InstantMbps { get; set; }
+    public double AvgMbps { get; set; }
+    public string StatusText { get; set; } = string.Empty;
+}
+
+public sealed class SpeedTestResult
+{
+    public double PingMs { get; set; }
+    public double JitterMs { get; set; }
+    public double DownloadMbps { get; set; }
+    public double UploadMbps { get; set; }
+    public double PeakDownloadMbps { get; set; }
+    public double PeakUploadMbps { get; set; }
+    public long DownloadedBytes { get; set; }
+    public long UploadedBytes { get; set; }
+    public SpeedTestMeta Meta { get; set; } = new();
+    public bool Cancelled { get; set; }
+    public string? ErrorMessage { get; set; }
+}

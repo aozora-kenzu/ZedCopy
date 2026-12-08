@@ -22,6 +22,7 @@
     <SolidColorBrush x:Key="Red" Color="#e06c75" />
     <SolidColorBrush x:Key="RedBg" Color="#24e06c75" />
     <SolidColorBrush x:Key="Teal" Color="#56b6c2" />
+    <SolidColorBrush x:Key="TealBg" Color="#2456b6c2" />
     <FontFamily x:Key="FontMono">JetBrains Mono, Cascadia Code, Consolas, monospace</FontFamily>
   </Application.Resources>
 
@@ -68,6 +69,20 @@
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="#74baf2" />
+      <Setter Property="Foreground" Value="#14161a" />
+    </Style>
+
+    <!-- Teal Button (Speed Test) -->
+    <Style Selector="Button.teal-solid">
+      <Setter Property="Background" Value="{StaticResource Teal}" />
+      <Setter Property="Foreground" Value="#14161a" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="13,6" />
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="Button.teal-solid:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#6bc5d0" />
       <Setter Property="Foreground" Value="#14161a" />
     </Style>
 
@@ -168,6 +183,11 @@
       <Setter Property="Background" Value="{StaticResource RedBg}" />
       <Setter Property="BorderBrush" Value="#66e06c75" />
       <Setter Property="Foreground" Value="{StaticResource Red}" />
+    </Style>
+    <Style Selector="Button.mode-tab.network.active">
+      <Setter Property="Background" Value="{StaticResource TealBg}" />
+      <Setter Property="BorderBrush" Value="#6656b6c2" />
+      <Setter Property="Foreground" Value="{StaticResource Teal}" />
     </Style>
 
     <!-- /MT Preset Buttons -->
