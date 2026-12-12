@@ -2,12 +2,24 @@
 
 A fast, lightweight, portable Windows utility for high-speed multi-threaded file transfers (`robocopy.exe`), safe recursive file/folder deletion, and native internet speed testing — wrapped in a **Zed.dev One Dark** frameless desktop interface built with **.NET 10** and **Avalonia UI 12 (Zero WebView2)**.
 
-[![Release](https://img.shields.io/github/v/release/aozora-kenzu/ZedCopy-Portable?style=flat-square&color=98C379&label=Release)](https://github.com/aozora-kenzu/ZedCopy-Portable/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/aozora-kenzu/ZedCopy-Portable/total?style=flat-square&color=61AFEF&logo=github&label=Downloads)](https://github.com/aozora-kenzu/ZedCopy-Portable/releases)
-![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square&logo=windows&logoColor=white)
-![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet&logoColor=white)
-![Avalonia](https://img.shields.io/badge/Avalonia%20UI-12-8B44AC?style=flat-square)
-![License](https://img.shields.io/badge/License-MIT-61AFEF?style=flat-square)
+<p>
+  <a href="https://github.com/aozora-kenzu/ZedCopy-Portable/releases"><img src="https://badges.botsec.dev/github/v/release/aozora-kenzu/ZedCopy-Portable?logo=github&amp;logoColor=white" alt="Release" /></a>
+  <a href="https://github.com/aozora-kenzu/ZedCopy-Portable/commits/main"><img src="https://badges.botsec.dev/github/last-commit/aozora-kenzu/ZedCopy-Portable?logo=github&amp;logoColor=white" alt="Last commit" /></a>
+</p>
+
+<p>
+  <a href="LICENSE"><img src="https://badges.botsec.dev/github/license/aozora-kenzu/ZedCopy-Portable?logo=github&amp;logoColor=white" alt="License" /></a>
+  <a href="https://github.com/aozora-kenzu/ZedCopy-Portable/releases"><img src="https://badges.botsec.dev/github/downloads/aozora-kenzu/ZedCopy-Portable/total?logo=github&amp;logoColor=white" alt="Total downloads" /></a>
+  <img src="https://badges.botsec.dev/badge/Windows-10%2F11-0078D4" alt="Windows 10/11" />
+  <img src="https://badges.botsec.dev/badge/.NET-10-512BD4?logo=dotnet&amp;logoColor=white" alt=".NET 10" />
+  <img src="https://badges.botsec.dev/badge/Avalonia-12-3fb950?logo=avaloniaui&amp;logoColor=white" alt="Avalonia 12" />
+</p>
+
+<p>
+  <a href="https://t.me/AozoraKZ"><img src="https://badges.botsec.dev/badge/Telegram-2CA5E0?logo=telegram&amp;logoColor=white" alt="Telegram" /></a>
+  <a href="mailto:aozora@botsec.dev"><img src="https://badges.botsec.dev/badge/Email-D14836?logo=gmail&amp;logoColor=white" alt="Email" /></a>
+  <a href="https://botsec.dev"><img src="https://badges.botsec.dev/badge/Website-58a6ff?logo=googlechrome&amp;logoColor=white" alt="Website" /></a>
+</p>
 
 ---
 
