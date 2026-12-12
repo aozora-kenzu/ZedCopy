@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="Assets/icon.png" alt="ZedCopy Portable Logo" width="96" height="96" />
+
 <h1>ZedCopy Portable (v1.0.0)</h1>
 
 <p><strong>Fast, lightweight, portable Windows file copy, safe delete &amp; internet speed test</strong><br />
