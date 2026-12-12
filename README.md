@@ -1,6 +1,9 @@
-# ZedCopy Portable
+<div align="center">
 
-A fast, lightweight, portable Windows utility for high-speed multi-threaded file transfers (`robocopy.exe`), safe recursive file/folder deletion, and native internet speed testing — wrapped in a **Zed.dev One Dark** frameless desktop interface built with **.NET 10** and **Avalonia UI 12 (Zero WebView2)**.
+<h1>ZedCopy Portable (v1.0.0)</h1>
+
+<p><strong>Fast, lightweight, portable Windows file copy, safe delete &amp; internet speed test</strong><br />
+Built with <strong>.NET 10</strong> + <strong>Avalonia UI 12</strong> &middot; Zero Edge / WebView2 Overhead &middot; Zed.dev One Dark UI</p>
 
 <p>
   <a href="https://github.com/aozora-kenzu/ZedCopy-Portable/releases"><img src="https://badges.botsec.dev/github/v/release/aozora-kenzu/ZedCopy-Portable?logo=github&amp;logoColor=white" alt="Release" /></a>
@@ -21,18 +24,17 @@ A fast, lightweight, portable Windows utility for high-speed multi-threaded file
   <a href="https://botsec.dev"><img src="https://badges.botsec.dev/badge/Website-58a6ff?logo=googlechrome&amp;logoColor=white" alt="Website" /></a>
 </p>
 
----
-
-## Download
-
-Get the latest portable build from the [GitHub Releases](https://github.com/aozora-kenzu/ZedCopy-Portable/releases/latest) page:
-
-- **Standalone Portable `.exe`**: `ZedCopy.exe` — self-contained single-file executable, no installation and **no WebView2** required.
-- **Portable `.zip` Archive**: `ZedCopy-vX.Y.Z-windows-x64-portable.zip` — includes `ZedCopy.exe`, `README.md`, `CHANGELOG.md`, and `LICENSE`.
+</div>
 
 ---
 
-## Features
+## Overview
+
+**ZedCopy Portable** is a fast, lightweight, portable Windows utility for high-speed multi-threaded file transfers (`robocopy.exe`), safe recursive file/folder deletion, and native internet speed testing — wrapped in a **Zed.dev One Dark** frameless desktop interface built with **.NET 10** and **Avalonia UI 12 (Zero WebView2)**.
+
+---
+
+## Highlights
 
 - **Zed.dev One Dark Frameless UI (Zero WebView2)**: Native Avalonia UI 12 rendering with custom frameless titlebar, compact tabs (**Copy**, **Delete**, **Speed Test**), icon-only right actions with tooltips, and full window/workspace state persistence (maximizing, size, position, active tab, and drawer state).
 - **2-Step Copy Workspace**: Side-by-side **1. Source** and **2. Destination** panes with native Drag & Drop, click-to-browse dialogs, automatic `DIR`/`FILE` detection, quote-tolerant path input, parent-directory resolution on file drop, and one-click swap (`⇄`).
@@ -51,27 +53,49 @@ Get the latest portable build from the [GitHub Releases](https://github.com/aozo
 
 ---
 
-## Building from Source
+## Portable Setup & Directory Layout
+
+Get the latest portable build from the [GitHub Releases](https://github.com/aozora-kenzu/ZedCopy-Portable/releases/latest) page:
+
+- **Standalone Portable `.exe`**: `ZedCopy.exe` — self-contained single-file executable, no installation and **no WebView2** required.
+- **Portable `.zip` Archive**: `ZedCopy-vX.Y.Z-windows-x64-portable.zip` — includes `ZedCopy.exe`, `README.md`, `CHANGELOG.md`, and `LICENSE`.
+
+---
+
+## Build, Test & Publish from Source
 
 ### Prerequisites
+
 - Windows 10/11 (x64)
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 
-### One-Click Build & Portable Package
+### Quick Build (`build.bat`)
+
 Double-click `build.bat` or run in PowerShell:
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 For compile-only verification:
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -BuildOnly
 ```
 
 Run directly in development:
+
 ```powershell
 dotnet run -c Release
 ```
+
+---
+
+## Support & Links
+
+- **Developer:** AKZ Team (`aozora@botsec.dev`)
+- **Repository:** `aozora-kenzu/ZedCopy-Portable`
+- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
