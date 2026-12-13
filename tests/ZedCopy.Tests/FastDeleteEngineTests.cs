@@ -8,6 +8,8 @@ public sealed class FastDeleteEngineTests
 {
     [Theory]
     [InlineData(@"C:\")]
+    [InlineData(@"C:")]
+    [InlineData(@"D:\")]
     [InlineData(@"D:")]
     [InlineData("")]
     [InlineData("   ")]

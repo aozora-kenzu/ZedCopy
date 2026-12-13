@@ -255,9 +255,19 @@ public sealed class FastDeleteEngine
     {
         if (string.IsNullOrWhiteSpace(path))
             return true;
+
+        var trimmed = path.Trim().Trim('"').Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+            return true;
+
+        // Blokir bare drive specifier ("C:", "D:") sebelum Path.GetFullPath(), karena pada Windows
+        // "D:" adalah drive-relative path yang akan di-resolve ke current directory jika CWD berada di drive D:.
+        if (trimmed.Length == 2 && char.IsAsciiLetter(trimmed[0]) && trimmed[1] == ':')
+            return true;
+
         try
         {
-            var full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var full = Path.GetFullPath(trimmed).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             var root = (Path.GetPathRoot(full) ?? string.Empty).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             return string.Equals(full, root, StringComparison.OrdinalIgnoreCase);
         }
