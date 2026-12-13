@@ -1,15 +1,19 @@
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ZedCopy.Models;
 
 namespace ZedCopy.Services;
 
 public static class UpdaterService
 {
-    public const string GitHubRepo = "aozora-kenzu/ZedCopy-Portable";
+    public const string GitHubRepo = "aozora-kenzu/ZedCopy";
     public static string GitHubUrl => $"https://github.com/{GitHubRepo}";
+
+    private static readonly Regex Sha256HexRegex = new(@"\b[0-9a-fA-F]{64}\b", RegexOptions.Compiled);
 
     public static string CurrentVersion
     {
@@ -35,6 +39,22 @@ public static class UpdaterService
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ZedCopy", CurrentVersion));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
+    }
+
+    internal static bool IsTrustedReleaseUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return false;
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var host = uri.Host;
+        return string.Equals(host, "github.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "api.github.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "release-assets.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "github-releases.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
     }
 
     private static (long Major, long Minor, long Patch) ParseSemver(string version)
@@ -89,28 +109,53 @@ public static class UpdaterService
         var releaseNotes = root.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() : null;
 
         string? preferredExe = null;
+        string? preferredName = null;
         string? fallbackExe = null;
+        string? fallbackName = null;
+        var checksumAssets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         if (root.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
         {
             foreach (var asset in assetsEl.EnumerateArray())
             {
-                var name = (asset.TryGetProperty("name", out var nEl) ? nEl.GetString() : "")?.ToLowerInvariant() ?? "";
+                var rawName = asset.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? "" : "";
+                var name = rawName.ToLowerInvariant();
                 var dlUrl = asset.TryGetProperty("browser_download_url", out var dEl) ? dEl.GetString() ?? "" : "";
+                if (string.IsNullOrEmpty(dlUrl))
+                    continue;
 
-                if (name.EndsWith(".exe", StringComparison.Ordinal) && !string.IsNullOrEmpty(dlUrl))
+                if (name.EndsWith(".sha256", StringComparison.Ordinal) || name == "sha256sums.txt")
                 {
-                    if (name.Contains("zedcopy") && !name.Contains("setup"))
+                    checksumAssets[rawName] = dlUrl;
+                    continue;
+                }
+
+                if (name.EndsWith(".exe", StringComparison.Ordinal))
+                {
+                    if (preferredExe is null && name.Contains("zedcopy") && !name.Contains("setup"))
                     {
                         preferredExe = dlUrl;
-                        break;
+                        preferredName = rawName;
                     }
-                    fallbackExe ??= dlUrl;
+                    else if (fallbackExe is null)
+                    {
+                        fallbackExe = dlUrl;
+                        fallbackName = rawName;
+                    }
                 }
             }
         }
 
         var downloadUrl = preferredExe ?? fallbackExe;
+        var assetName = preferredName ?? fallbackName;
+
+        // Cari file checksum pendamping (.exe.sha256 atau SHA256SUMS.txt)
+        string? sha256Url = null;
+        if (!string.IsNullOrEmpty(assetName) && checksumAssets.TryGetValue(assetName + ".sha256", out var exactSha))
+            sha256Url = exactSha;
+        else if (checksumAssets.TryGetValue("SHA256SUMS.txt", out var sumsUrl))
+            sha256Url = sumsUrl;
+
         var updateAvailable = IsNewerVersion(tagName, CurrentVersion);
         var normalizedLatest = tagName.StartsWith('v') || tagName.StartsWith('V') ? tagName : $"v{tagName}";
         var message = updateAvailable
@@ -123,16 +168,25 @@ public static class UpdaterService
             LatestVersion = normalizedLatest,
             UpdateAvailable = updateAvailable,
             DownloadUrl = downloadUrl,
+            AssetName = assetName,
+            Sha256Url = sha256Url,
             ReleaseUrl = releaseUrl,
             ReleaseNotes = releaseNotes,
             Message = message
         };
     }
 
-    public static async Task ApplyPortableUpdateAsync(string downloadUrl, Action<string> onStatus)
+    public static async Task ApplyPortableUpdateAsync(
+        string downloadUrl,
+        string? sha256Url,
+        string? expectedAssetName,
+        Action<string> onStatus)
     {
-        if (!downloadUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Invalid update download URL.");
+        if (!IsTrustedReleaseUrl(downloadUrl))
+            throw new InvalidOperationException("Update download URL is not from a trusted GitHub Releases host.");
+
+        if (!string.IsNullOrEmpty(sha256Url) && !IsTrustedReleaseUrl(sha256Url))
+            throw new InvalidOperationException("Checksum URL is not from a trusted GitHub Releases host.");
 
         var currentExe = Environment.ProcessPath
             ?? throw new InvalidOperationException("Failed to locate current executable.");
@@ -156,10 +210,36 @@ public static class UpdaterService
             throw new InvalidOperationException("Downloaded file is invalid or incomplete.");
         }
 
+        // Verifikasi integritas SHA-256 jika aset checksum tersedia pada release
+        if (!string.IsNullOrEmpty(sha256Url))
+        {
+            onStatus("Verifying SHA-256 checksum...");
+            try
+            {
+                using var client = CreateClient();
+                var shaText = await client.GetStringAsync(sha256Url);
+                var expectedHash = ExtractExpectedSha256(shaText, expectedAssetName);
+                if (string.IsNullOrEmpty(expectedHash))
+                    throw new InvalidOperationException("Could not parse expected SHA-256 hash from release checksum file.");
+
+                await using var verifyStream = new FileStream(tmpExe, FileMode.Open, FileAccess.Read, FileShare.Read);
+                var actualBytes = await SHA256.HashDataAsync(verifyStream);
+                var actualHash = Convert.ToHexString(actualBytes);
+
+                if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("SHA-256 checksum mismatch — downloaded binary rejected.");
+            }
+            catch
+            {
+                try { File.Delete(tmpExe); } catch { }
+                throw;
+            }
+        }
+
         onStatus("Installing update & restarting...");
 
         var scriptPath = Path.Combine(Path.GetTempPath(), $"zedcopy_update_{Environment.ProcessId}.cmd");
-        // Escape % as %% for cmd.exe batch safety
+        // Escape % menjadi %% untuk keamanan variabel batch cmd.exe
         var srcEscaped = tmpExe.Replace("\"", "").Replace("%", "%%");
         var dstEscaped = currentExe.Replace("\"", "").Replace("%", "%%");
 
@@ -173,20 +253,51 @@ public static class UpdaterService
             "    if not errorlevel 1 goto launch\r\n" +
             "    timeout /t 1 /nobreak >nul\r\n" +
             ")\r\n" +
+            "del /F /Q \"%SRC%\" >nul 2>&1\r\n" +
+            "del /F /Q \"%~f0\" >nul 2>&1\r\n" +
             "exit /b 1\r\n" +
             ":launch\r\n" +
             "start \"\" \"%DST%\"\r\n" +
-            "del \"%~f0\"\r\n";
+            "del /F /Q \"%~f0\" >nul 2>&1\r\n";
 
         await File.WriteAllTextAsync(scriptPath, scriptContent);
 
-        Process.Start(new ProcessStartInfo
+        var psi = new ProcessStartInfo
         {
             FileName = "cmd.exe",
-            Arguments = $"/C \"{scriptPath}\"",
             UseShellExecute = false,
             CreateNoWindow = true
-        });
+        };
+        psi.ArgumentList.Add("/C");
+        psi.ArgumentList.Add(scriptPath);
+        Process.Start(psi);
+    }
+
+    internal static string? ExtractExpectedSha256(string content, string? assetName)
+    {
+        var lines = content.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        if (!string.IsNullOrWhiteSpace(assetName))
+        {
+            foreach (var line in lines)
+            {
+                if (line.Contains(assetName, StringComparison.OrdinalIgnoreCase))
+                {
+                    var match = Sha256HexRegex.Match(line);
+                    if (match.Success)
+                        return match.Value;
+                }
+            }
+        }
+
+        // Fallback untuk file .sha256 tunggal yang hanya berisi satu baris hash
+        if (lines.Length == 1)
+        {
+            var match = Sha256HexRegex.Match(lines[0]);
+            if (match.Success)
+                return match.Value;
+        }
+
+        return null;
     }
 
     public static void OpenExternalUrl(string url)

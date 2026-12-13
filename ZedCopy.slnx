@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="ZedCopy.csproj" />
+  <Folder Name="/tests/">
+    <Project Path="tests/ZedCopy.Tests/ZedCopy.Tests.csproj" />
+  </Folder>
+</Solution>

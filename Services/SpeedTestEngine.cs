@@ -9,6 +9,7 @@ namespace ZedCopy.Services;
 public sealed class SpeedTestEngine
 {
     private const string BaseUrl = "https://speed.cloudflare.com";
+    private static readonly TimeSpan MetaRequestTimeout = TimeSpan.FromSeconds(4);
 
     public event Action<SpeedTestMeta>? MetaLoaded;
     public event Action<SpeedTestProgress>? ProgressChanged;
@@ -116,16 +117,19 @@ public sealed class SpeedTestEngine
     {
         var meta = new SpeedTestMeta();
 
-        // 1. Try Cloudflare /meta with browser-like Referer header
+        // 1. Coba Cloudflare /meta dengan timeout singkat (4 detik)
         try
         {
+            using var reqCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            reqCts.CancelAfter(MetaRequestTimeout);
+
             using var req = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}/meta");
             req.Headers.Referrer = new Uri($"{BaseUrl}/");
             req.Headers.TryAddWithoutValidation("Origin", BaseUrl);
-            using var resp = await client.SendAsync(req, ct);
+            using var resp = await client.SendAsync(req, reqCts.Token);
             if (resp.IsSuccessStatusCode)
             {
-                var json = await resp.Content.ReadAsStringAsync(ct);
+                var json = await resp.Content.ReadAsStringAsync(reqCts.Token);
                 using var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
 
@@ -148,24 +152,27 @@ public sealed class SpeedTestEngine
                     meta.ServerColo = $"Cloudflare ({colo})";
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
         catch
         {
-            // Fall through to trace & geo fallbacks
+            // Lanjut ke fallback trace & geo
         }
 
-        // 2. Fallback: Cloudflare /cdn-cgi/trace (reliable for IP + Edge Colo + Country)
+        // 2. Fallback: Cloudflare /cdn-cgi/trace (andal untuk IP + Edge Colo + Country)
         if (meta.ClientIp == "—" || meta.ServerColo == "Cloudflare Edge")
         {
             try
             {
-                using var resp = await client.GetAsync($"{BaseUrl}/cdn-cgi/trace", ct);
+                using var reqCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                reqCts.CancelAfter(MetaRequestTimeout);
+
+                using var resp = await client.GetAsync($"{BaseUrl}/cdn-cgi/trace", reqCts.Token);
                 if (resp.IsSuccessStatusCode)
                 {
-                    var text = await resp.Content.ReadAsStringAsync(ct);
+                    var text = await resp.Content.ReadAsStringAsync(reqCts.Token);
                     foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
                     {
                         var idx = line.IndexOf('=');
@@ -183,22 +190,25 @@ public sealed class SpeedTestEngine
                     }
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 throw;
             }
             catch { }
         }
 
-        // 3. Fallback for ISP + City/Country via ipinfo.io/json
+        // 3. Fallback untuk ISP + City/Country via ipinfo.io/json
         if (meta.Isp == "—" || meta.Location == "—" || meta.Location.Length <= 2)
         {
             try
             {
-                using var resp = await client.GetAsync("https://ipinfo.io/json", ct);
+                using var reqCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                reqCts.CancelAfter(MetaRequestTimeout);
+
+                using var resp = await client.GetAsync("https://ipinfo.io/json", reqCts.Token);
                 if (resp.IsSuccessStatusCode)
                 {
-                    var json = await resp.Content.ReadAsStringAsync(ct);
+                    var json = await resp.Content.ReadAsStringAsync(reqCts.Token);
                     using var doc = JsonDocument.Parse(json);
                     var root = doc.RootElement;
 
@@ -219,7 +229,7 @@ public sealed class SpeedTestEngine
                         meta.Location = string.Join(", ", parts);
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 throw;
             }
@@ -231,7 +241,7 @@ public sealed class SpeedTestEngine
 
     private async Task<(double PingMs, double JitterMs)> MeasurePingAsync(HttpClient client, int samples, CancellationToken ct)
     {
-        // Warm-up TLS/TCP connection
+        // Warm-up koneksi TLS/TCP
         using (var warm = await client.GetAsync($"{BaseUrl}/__down?bytes=0", HttpCompletionOption.ResponseHeadersRead, ct))
         {
             warm.EnsureSuccessStatusCode();
@@ -263,7 +273,7 @@ public sealed class SpeedTestEngine
             });
         }
 
-        // Compute chronological jitter BEFORE sorting for trimmed-mean ping
+        // Hitung jitter kronologis sebelum sorting untuk trimmed-mean ping
         var finalJitter = ComputeJitter(rtts);
         var sorted = new List<double>(rtts);
         sorted.Sort();
@@ -294,6 +304,7 @@ public sealed class SpeedTestEngine
         const long chunkRequestBytes = 25_000_000;
         long totalBytes = 0;
         double peakMbps = 0;
+        Exception? lastWorkerError = null;
 
         using var phaseCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         phaseCts.CancelAfter(TimeSpan.FromSeconds(durationSec));
@@ -328,8 +339,14 @@ public sealed class SpeedTestEngine
                             Interlocked.Add(ref totalBytes, read);
                         }
                     }
-                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    catch (OperationCanceledException)
                     {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        // Toleransi reset koneksi sementara pada satu stream agar stream lain tetap berjalan
+                        Volatile.Write(ref lastWorkerError, ex);
                         break;
                     }
                 }
@@ -379,16 +396,24 @@ public sealed class SpeedTestEngine
                 });
             }
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
-            // Phase duration elapsed normally
+            // Durasi fase selesai atau dibatalkan user
+        }
+        finally
+        {
+            phaseCts.Cancel();
+            // Pastikan seluruh worker selesai sebelum keluar dari blok using HttpClient
+            try { await Task.WhenAll(workers); } catch { }
         }
 
         ct.ThrowIfCancellationRequested();
-        try { await Task.WhenAll(workers); } catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
 
         var elapsed = Math.Max(sw.Elapsed.TotalSeconds, 0.05);
         var finalBytes = Interlocked.Read(ref totalBytes);
+        if (finalBytes == 0 && lastWorkerError is not null)
+            throw new HttpRequestException($"Download test failed: {lastWorkerError.Message}", lastWorkerError);
+
         var finalMbps = (finalBytes * 8.0) / 1_000_000.0 / elapsed;
         peakMbps = Math.Max(peakMbps, finalMbps);
 
@@ -404,12 +429,18 @@ public sealed class SpeedTestEngine
         double dlMbps,
         CancellationToken ct)
     {
-        const int payloadBytes = 4 * 1024 * 1024;
+        // Ramp-up ukuran payload secara bertahap agar buffer kirim TCP lokal tidak membiaskan kecepatan koneksi lambat
+        int[] payloadSteps = [256 * 1024, 1024 * 1024, 2 * 1024 * 1024, 4 * 1024 * 1024];
+        const double warmupSec = 0.6;
+
         var payloadBuffer = new byte[65536];
         Random.Shared.NextBytes(payloadBuffer);
 
         long totalBytes = 0;
         double peakMbps = 0;
+        double? steadyStartSec = null;
+        long steadyStartBytes = 0;
+        Exception? lastWorkerError = null;
 
         using var phaseCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         phaseCts.CancelAfter(TimeSpan.FromSeconds(durationSec));
@@ -424,20 +455,29 @@ public sealed class SpeedTestEngine
         {
             workers.Add(Task.Run(async () =>
             {
+                int stepIdx = 0;
                 while (!phaseToken.IsCancellationRequested)
                 {
                     try
                     {
+                        var payloadLen = payloadSteps[Math.Min(stepIdx, payloadSteps.Length - 1)];
+                        stepIdx++;
+
                         using var content = new StreamingUploadContent(
                             payloadBuffer,
-                            payloadBytes,
+                            payloadLen,
                             written => Interlocked.Add(ref totalBytes, written),
                             phaseToken);
                         using var resp = await client.PostAsync($"{BaseUrl}/__up", content, phaseToken);
                         resp.EnsureSuccessStatusCode();
                     }
-                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    catch (OperationCanceledException)
                     {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        Volatile.Write(ref lastWorkerError, ex);
                         break;
                     }
                 }
@@ -454,7 +494,22 @@ public sealed class SpeedTestEngine
 
                 var nowSec = Math.Max(sw.Elapsed.TotalSeconds, 0.05);
                 var bytesNow = Interlocked.Read(ref totalBytes);
-                var avgMbps = (bytesNow * 8.0) / 1_000_000.0 / nowSec;
+
+                if (steadyStartSec is null && nowSec >= warmupSec)
+                {
+                    steadyStartSec = nowSec;
+                    steadyStartBytes = bytesNow;
+                }
+
+                double avgMbps;
+                if (steadyStartSec.HasValue && nowSec - steadyStartSec.Value >= 0.25)
+                {
+                    avgMbps = (Math.Max(0, bytesNow - steadyStartBytes) * 8.0) / 1_000_000.0 / (nowSec - steadyStartSec.Value);
+                }
+                else
+                {
+                    avgMbps = (bytesNow * 8.0) / 1_000_000.0 / nowSec;
+                }
 
                 samples.Enqueue((nowSec, bytesNow));
                 while (samples.Count > 1 && nowSec - samples.Peek().TimeSec > 1.0)
@@ -469,7 +524,8 @@ public sealed class SpeedTestEngine
                         instMbps = (Math.Max(0, bytesNow - oldB) * 8.0) / 1_000_000.0 / win;
                 }
 
-                if (instMbps > peakMbps) peakMbps = instMbps;
+                if (nowSec >= warmupSec && instMbps > peakMbps)
+                    peakMbps = instMbps;
 
                 var frac = Math.Clamp(nowSec / durationSec, 0, 1);
                 var pct = 65.0 + frac * 34.0;
@@ -488,17 +544,32 @@ public sealed class SpeedTestEngine
                 });
             }
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
-            // Phase duration elapsed normally
+            // Durasi fase selesai atau dibatalkan user
+        }
+        finally
+        {
+            phaseCts.Cancel();
+            try { await Task.WhenAll(workers); } catch { }
         }
 
         ct.ThrowIfCancellationRequested();
-        try { await Task.WhenAll(workers); } catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
 
         var elapsed = Math.Max(sw.Elapsed.TotalSeconds, 0.05);
         var finalBytes = Interlocked.Read(ref totalBytes);
-        var finalMbps = (finalBytes * 8.0) / 1_000_000.0 / elapsed;
+        if (finalBytes == 0 && lastWorkerError is not null)
+            throw new HttpRequestException($"Upload test failed: {lastWorkerError.Message}", lastWorkerError);
+
+        double finalMbps;
+        if (steadyStartSec.HasValue && elapsed - steadyStartSec.Value >= 0.5 && finalBytes >= steadyStartBytes)
+        {
+            finalMbps = ((finalBytes - steadyStartBytes) * 8.0) / 1_000_000.0 / (elapsed - steadyStartSec.Value);
+        }
+        else
+        {
+            finalMbps = (finalBytes * 8.0) / 1_000_000.0 / elapsed;
+        }
         peakMbps = Math.Max(peakMbps, finalMbps);
 
         return (finalMbps, peakMbps, finalBytes);

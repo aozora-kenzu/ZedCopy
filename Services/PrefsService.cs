@@ -8,13 +8,11 @@ public static class PrefsService
     private static readonly string[] ValidConflictModes = ["ask", "overwrite", "skip", "newer", "smart"];
     private static readonly string[] ValidAppModes = ["copy", "delete", "speed"];
     private static readonly string[] ValidDrawerTabs = ["speed", "log"];
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    private static string GetPrefsPath()
-    {
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var dir = Path.Combine(localAppData, "ZedCopy");
-        return Path.Combine(dir, "prefs.json");
-    }
+    public static string DataFolder => Path.Combine(UpdaterService.AppFolder, "data");
+
+    public static string GetPrefsPath() => Path.Combine(DataFolder, "prefs.json");
 
     public static AppPrefs Load()
     {
@@ -57,6 +55,7 @@ public static class PrefsService
 
     public static void Save(AppPrefs prefs)
     {
+        string? tempPath = null;
         try
         {
             var path = GetPrefsPath();
@@ -64,12 +63,23 @@ public static class PrefsService
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
 
-            var json = JsonSerializer.Serialize(prefs, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(path, json);
+            var json = JsonSerializer.Serialize(prefs, JsonOptions);
+            // Tulis secara atomik ke file sementara lalu pindahkan untuk mencegah korup saat multi-instance
+            tempPath = $"{path}.tmp.{Environment.ProcessId}.{Guid.NewGuid():N}";
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, path, overwrite: true);
+            tempPath = null;
         }
         catch
         {
-            // Ignore storage errors
+            // Abaikan error penyimpanan agar tidak mengganggu alur UI
+        }
+        finally
+        {
+            if (tempPath is not null)
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
         }
     }
 }

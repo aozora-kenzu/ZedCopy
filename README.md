@@ -2,19 +2,19 @@
 
 <img src="Assets/icon.png" alt="ZedCopy Portable Logo" width="96" height="96" />
 
-<h1>ZedCopy Portable (v1.0.0)</h1>
+<h1>ZedCopy Portable (v1.0.1)</h1>
 
 <p><strong>Fast, lightweight, portable Windows file copy, safe delete &amp; internet speed test</strong><br />
 Built with <strong>.NET 10</strong> + <strong>Avalonia UI 12</strong> &middot; Zero Edge / WebView2 Overhead &middot; Zed.dev One Dark UI</p>
 
 <p>
-  <a href="https://github.com/aozora-kenzu/ZedCopy-Portable/releases"><img src="https://badges.botsec.dev/github/v/release/aozora-kenzu/ZedCopy-Portable?logo=github&amp;logoColor=white" alt="Release" /></a>
-  <a href="https://github.com/aozora-kenzu/ZedCopy-Portable/commits/main"><img src="https://badges.botsec.dev/github/last-commit/aozora-kenzu/ZedCopy-Portable?logo=github&amp;logoColor=white" alt="Last commit" /></a>
+  <a href="https://github.com/aozora-kenzu/ZedCopy/releases"><img src="https://badges.botsec.dev/github/v/release/aozora-kenzu/ZedCopy?logo=github&amp;logoColor=white" alt="Release" /></a>
+  <a href="https://github.com/aozora-kenzu/ZedCopy/commits/main"><img src="https://badges.botsec.dev/github/last-commit/aozora-kenzu/ZedCopy?logo=github&amp;logoColor=white" alt="Last commit" /></a>
 </p>
 
 <p>
-  <a href="LICENSE"><img src="https://badges.botsec.dev/github/license/aozora-kenzu/ZedCopy-Portable?logo=github&amp;logoColor=white" alt="License" /></a>
-  <a href="https://github.com/aozora-kenzu/ZedCopy-Portable/releases"><img src="https://badges.botsec.dev/github/downloads/aozora-kenzu/ZedCopy-Portable/total?logo=github&amp;logoColor=white" alt="Total downloads" /></a>
+  <a href="LICENSE"><img src="https://badges.botsec.dev/github/license/aozora-kenzu/ZedCopy?logo=github&amp;logoColor=white" alt="License" /></a>
+  <a href="https://github.com/aozora-kenzu/ZedCopy/releases"><img src="https://badges.botsec.dev/github/downloads/aozora-kenzu/ZedCopy/total?logo=github&amp;logoColor=white" alt="Total downloads" /></a>
   <img src="https://badges.botsec.dev/badge/Windows-10%2F11-0078D4" alt="Windows 10/11" />
   <img src="https://badges.botsec.dev/badge/.NET-10-512BD4?logo=dotnet&amp;logoColor=white" alt=".NET 10" />
   <img src="https://badges.botsec.dev/badge/Avalonia-12-3fb950?logo=avaloniaui&amp;logoColor=white" alt="Avalonia 12" />
@@ -26,6 +26,10 @@ Built with <strong>.NET 10</strong> + <strong>Avalonia UI 12</strong> &middot; Z
   <a href="https://botsec.dev"><img src="https://badges.botsec.dev/badge/Website-58a6ff?logo=googlechrome&amp;logoColor=white" alt="Website" /></a>
 </p>
 
+<br />
+
+<img src="docs/screenshots/copy.png" alt="ZedCopy Portable — Copy (Robocopy) Workspace" width="900" />
+
 </div>
 
 ---
@@ -33,6 +37,14 @@ Built with <strong>.NET 10</strong> + <strong>Avalonia UI 12</strong> &middot; Z
 ## Overview
 
 **ZedCopy Portable** is a fast, lightweight, portable Windows utility for high-speed multi-threaded file transfers (`robocopy.exe`), safe recursive file/folder deletion, and native internet speed testing — wrapped in a **Zed.dev One Dark** frameless desktop interface built with **.NET 10** and **Avalonia UI 12 (Zero WebView2)**.
+
+---
+
+## Screenshots
+
+| Fast Delete (`Delete`) | Internet Speed Test (`Speed Test`) |
+| :---: | :---: |
+| <img src="docs/screenshots/delete.png" alt="Fast Delete Workspace" /> | <img src="docs/screenshots/speedtest.png" alt="Internet Speed Test Workspace" /> |
 
 ---
 
@@ -57,10 +69,19 @@ Built with <strong>.NET 10</strong> + <strong>Avalonia UI 12</strong> &middot; Z
 
 ## Portable Setup & Directory Layout
 
-Get the latest portable build from the [GitHub Releases](https://github.com/aozora-kenzu/ZedCopy-Portable/releases/latest) page:
+Get the latest portable build from the [GitHub Releases](https://github.com/aozora-kenzu/ZedCopy/releases/latest) page:
 
-- **Standalone Portable `.exe`**: `ZedCopy.exe` — self-contained single-file executable, no installation and **no WebView2** required.
-- **Portable `.zip` Archive**: `ZedCopy-vX.Y.Z-windows-x64-portable.zip` — includes `ZedCopy.exe`, `README.md`, `CHANGELOG.md`, and `LICENSE`.
+- **Standalone Portable `.exe`**: `ZedCopy.exe` (+ `ZedCopy.exe.sha256`) — self-contained single-file executable, no installation and **no WebView2** required.
+- **Portable `.zip` Archive**: `ZedCopy-vX.Y.Z-win-x64-portable.zip` (+ `.sha256`) — includes `ZedCopy.exe`, `README.md`, `CHANGELOG.md`, and `LICENSE`.
+
+All preferences and window state are stored locally beside `ZedCopy.exe` (zero `%AppData%`):
+
+```text
+ZedCopy/
+├── ZedCopy.exe
+└── data/
+    └── prefs.json
+```
 
 ---
 
@@ -73,30 +94,38 @@ Get the latest portable build from the [GitHub Releases](https://github.com/aozo
 
 ### Quick Build (`build.bat`)
 
-Double-click `build.bat` or run in PowerShell:
+Double-click `build.bat` or run non-interactively:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+.\build.bat --no-pause
 ```
 
-For compile-only verification:
+For compile and test verification without publishing:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1 -BuildOnly
+.\build.bat -BuildOnly --no-pause
+```
+
+### Manual Commands
+
+```powershell
+dotnet test ZedCopy.slnx -c Release
+dotnet build ZedCopy.slnx -c Release
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish.ps1 -NoPause
 ```
 
 Run directly in development:
 
 ```powershell
-dotnet run -c Release
+dotnet run --project ZedCopy.csproj -c Release
 ```
 
 ---
 
 ## Support & Links
 
-- **Developer:** AKZ Team (`aozora@botsec.dev`)
-- **Repository:** `aozora-kenzu/ZedCopy-Portable`
+- **Developer:** Aozora Kenzu / AKZ Team (`aozora@botsec.dev`)
+- **Repository:** `aozora-kenzu/ZedCopy`
 - **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ---

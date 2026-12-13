@@ -8,15 +8,23 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AssemblyName>ZedCopy</AssemblyName>
     <RootNamespace>ZedCopy</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
+    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+    <FileVersion>1.0.1.0</FileVersion>
     <Product>ZedCopy Portable</Product>
-    <Authors>AKZ Team</Authors>
-    <Description>Fast, lightweight portable Windows GUI for multi-threaded Robocopy (/MT:1-128) and safe recursive file/folder deletion built with .NET 10 and Avalonia UI 12 (Zero WebView2).</Description>
+    <Authors>Aozora Kenzu</Authors>
+    <Company>AKZ Team</Company>
+    <Description>Fast, lightweight portable Windows GUI for multi-threaded Robocopy (/MT:1-128), safe recursive file/folder deletion, and internet speed testing built with .NET 10 and Avalonia UI 12 (Zero WebView2).</Description>
     <ApplicationIcon Condition="Exists('Assets\icon.ico')">Assets\icon.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;scripts\**;dist\**</DefaultItemExcludes>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZedCopy.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" Condition="Exists('Assets')" />

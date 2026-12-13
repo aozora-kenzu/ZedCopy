@@ -84,7 +84,9 @@ public sealed class DeleteProgress
 public sealed class DeleteSummary
 {
     public List<string> DeletedPaths { get; set; } = new();
+    public List<string> SkippedPaths { get; set; } = new();
     public List<string> FailedPaths { get; set; } = new();
+    public bool Cancelled { get; set; }
 }
 
 public sealed class ContextMenuStatus
@@ -102,6 +104,8 @@ public sealed class UpdateCheckResult
     public string LatestVersion { get; set; } = string.Empty;
     public bool UpdateAvailable { get; set; }
     public string? DownloadUrl { get; set; }
+    public string? AssetName { get; set; }
+    public string? Sha256Url { get; set; }
     public string ReleaseUrl { get; set; } = string.Empty;
     public string? ReleaseNotes { get; set; }
     public string Message { get; set; } = string.Empty;

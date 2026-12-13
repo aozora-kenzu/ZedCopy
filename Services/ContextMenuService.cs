@@ -34,33 +34,52 @@ public static class ContextMenuService
         return parts.Length > 0 ? parts[0] : null;
     }
 
+    private static (bool Enabled, List<string> Exes, bool PartialMissing) InspectKeys((string KeyPath, string Label)[] keys)
+    {
+        var exes = new List<string>();
+        int presentCount = 0;
+
+        foreach (var (keyPath, _) in keys)
+        {
+            try
+            {
+                using var cmdKey = Registry.CurrentUser.OpenSubKey(keyPath + @"\command");
+                var cmd = cmdKey?.GetValue(string.Empty) as string;
+                if (!string.IsNullOrEmpty(cmd))
+                {
+                    presentCount++;
+                    var exe = ExtractCommandExe(cmd);
+                    if (!string.IsNullOrEmpty(exe))
+                        exes.Add(exe);
+                }
+            }
+            catch
+            {
+                // Abaikan error baca registry per key
+            }
+        }
+
+        return (presentCount > 0, exes, presentCount > 0 && presentCount < keys.Length);
+    }
+
     public static ContextMenuStatus GetStatus()
     {
         var currentExe = Environment.ProcessPath ?? string.Empty;
 
-        string? pasteCmd = null;
-        string? deleteCmd = null;
+        var (pasteEnabled, pasteExes, pastePartial) = InspectKeys(PasteContextKeys);
+        var (deleteEnabled, deleteExes, deletePartial) = InspectKeys(DeleteContextKeys);
 
-        try
-        {
-            using var pasteKey = Registry.CurrentUser.OpenSubKey(PasteContextKeys[0].KeyPath + @"\command");
-            pasteCmd = pasteKey?.GetValue(string.Empty) as string;
+        var allExes = new List<string>(pasteExes.Count + deleteExes.Count);
+        allExes.AddRange(pasteExes);
+        allExes.AddRange(deleteExes);
 
-            using var deleteKey = Registry.CurrentUser.OpenSubKey(DeleteContextKeys[0].KeyPath + @"\command");
-            deleteCmd = deleteKey?.GetValue(string.Empty) as string;
-        }
-        catch
-        {
-            // Ignore registry read failures
-        }
+        // Deteksi ketidakcocokan pada semua entry Paste maupun Delete
+        var mismatchedExe = !string.IsNullOrEmpty(currentExe)
+            ? allExes.FirstOrDefault(e => !string.Equals(e, currentExe, StringComparison.OrdinalIgnoreCase))
+            : null;
 
-        var pasteEnabled = !string.IsNullOrEmpty(pasteCmd);
-        var deleteEnabled = !string.IsNullOrEmpty(deleteCmd);
-        var registeredExe = ExtractCommandExe(pasteCmd ?? deleteCmd);
-
-        var pathMismatch = !string.IsNullOrEmpty(registeredExe)
-            && !string.IsNullOrEmpty(currentExe)
-            && !string.Equals(registeredExe, currentExe, StringComparison.OrdinalIgnoreCase);
+        var registeredExe = mismatchedExe ?? allExes.FirstOrDefault();
+        var pathMismatch = mismatchedExe is not null || pastePartial || deletePartial;
 
         return new ContextMenuStatus
         {

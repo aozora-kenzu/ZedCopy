@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using ZedCopy.Models;
 
 namespace ZedCopy.Services;
@@ -18,6 +19,11 @@ public sealed class RobocopyEngine
         "Extra File",
         "*EXTRA File"
     ];
+
+    // Pola resmi baris error Robocopy (mis. "2026/12/13 10:00:00 ERROR 5 ..." atau "ERROR : ...")
+    private static readonly Regex RobocopyErrorRegex = new(
+        @"^(?:\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2}\s+)?ERROR(?:\s+\d+|\s*:)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public event Action<CopyProgress>? ProgressChanged;
     public event Action<IReadOnlyList<string>>? LogBatchReceived;
@@ -191,8 +197,17 @@ public sealed class RobocopyEngine
             {
                 var parent = Path.GetDirectoryName(src) ?? ".";
                 var fileName = Path.GetFileName(src);
-                args.Add(parent);
-                args.Add(options.Destination);
+                var normParent = NormalizeCompareDir(parent);
+                var normDest = NormalizeCompareDir(options.Destination);
+                if (string.Equals(normParent, normDest, StringComparison.OrdinalIgnoreCase))
+                {
+                    PushLog($"[ERROR] Blocked self-copy: source file is already inside destination ({src})");
+                    combinedExitCode |= 16;
+                    continue;
+                }
+
+                args.Add(NormalizeRobocopyArgPath(parent));
+                args.Add(NormalizeRobocopyArgPath(options.Destination));
                 args.Add(fileName);
             }
             else
@@ -203,8 +218,15 @@ public sealed class RobocopyEngine
                     ? options.Destination
                     : Path.Combine(options.Destination, folderName);
 
-                args.Add(src);
-                args.Add(targetDir);
+                if (IsUnsafeSourceDestOverlap(src, options.Destination, targetDir))
+                {
+                    PushLog($"[ERROR] Blocked unsafe copy: destination ({options.Destination}) overlaps or is inside source ({src})");
+                    combinedExitCode |= 16;
+                    continue;
+                }
+
+                args.Add(NormalizeRobocopyArgPath(src));
+                args.Add(NormalizeRobocopyArgPath(targetDir));
 
                 if (options.Mirror)
                     args.Add("/MIR");
@@ -234,12 +256,13 @@ public sealed class RobocopyEngine
                     break;
             }
 
-            // Prevent hanging for 1,000,000 retries x 30s on locked files
+            // Cegah hang akibat retry default (1.000.000 x 30s) dan aktifkan output UTF-16LE (/UNICODE)
             args.Add("/R:2");
             args.Add("/W:2");
             args.Add("/BYTES");
             args.Add("/NDL");
             args.Add("/NJH");
+            args.Add("/UNICODE");
 
             PushLog($"> robocopy {string.Join(" ", args.Select(QuoteArgForDisplay))}");
             FlushLogs();
@@ -251,8 +274,8 @@ public sealed class RobocopyEngine
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8
+                StandardOutputEncoding = Encoding.Unicode,
+                StandardErrorEncoding = Encoding.Unicode
             };
             foreach (var a in args)
                 psi.ArgumentList.Add(a);
@@ -271,6 +294,8 @@ public sealed class RobocopyEngine
                 lock (progressLock)
                 {
                     ioWrittenThisSource = 0;
+                    inFlightSizes.Clear();
+                    activeFilePct = 0.0;
                 }
 
                 using var sourceCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -281,7 +306,7 @@ public sealed class RobocopyEngine
                     {
                         while (await proc.StandardError.ReadLineAsync(sourceCts.Token) is { } errLine)
                         {
-                            var t = errLine.Trim();
+                            var t = errLine.Trim('\uFEFF', ' ', '\t', '\r', '\n');
                             if (!string.IsNullOrEmpty(t))
                                 PushLog($"[STDERR] {t}", isStderr: true);
                         }
@@ -319,21 +344,78 @@ public sealed class RobocopyEngine
                 }, CancellationToken.None);
 
                 var treatSameAsCopy = options.ConflictMode == "overwrite";
-                var stdoutStream = proc.StandardOutput.BaseStream;
-                var buf = new byte[4096];
-                var pending = new List<byte>(4096);
+                var stdoutReader = proc.StandardOutput;
+                var charBuf = new char[4096];
+                var lineBuilder = new StringBuilder(512);
+
+                void ProcessStdoutLine(string rawLine)
+                {
+                    var trimmed = rawLine.Trim('\uFEFF', ' ', '\t');
+                    if (string.IsNullOrEmpty(trimmed))
+                        return;
+
+                    if (trimmed.EndsWith('%') &&
+                        double.TryParse(trimmed[..^1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pct) &&
+                        pct is >= 0 and <= 100)
+                    {
+                        lock (progressLock)
+                        {
+                            if (pct >= 100.0)
+                            {
+                                if (inFlightSizes.Count > 0)
+                                {
+                                    completedBytes += inFlightSizes.Dequeue();
+                                    completedFiles++;
+                                }
+                                activeFilePct = 0.0;
+                            }
+                            else
+                            {
+                                activeFilePct = pct;
+                            }
+                        }
+                        EmitProgress(false);
+                    }
+                    else
+                    {
+                        PushLog(trimmed);
+                        if (TryParseRobocopyFileLine(trimmed, treatSameAsCopy, out var has100, out var isAlreadyDone, out var isExtra, out var bytes, out var fileName))
+                        {
+                            if (!isExtra)
+                            {
+                                lock (progressLock)
+                                {
+                                    currentFileName = fileName;
+                                    if (useMt || has100 || isAlreadyDone || bytes == 0)
+                                    {
+                                        completedBytes += bytes;
+                                        completedFiles++;
+                                        activeFilePct = 0.0;
+                                    }
+                                    else
+                                    {
+                                        inFlightSizes.Enqueue(bytes);
+                                    }
+                                }
+                                EmitProgress(false);
+                            }
+                        }
+                    }
+                }
 
                 while (true)
                 {
                     int n;
                     try
                     {
-                        n = await stdoutStream.ReadAsync(buf.AsMemory(0, buf.Length), ct);
+                        n = await stdoutReader.ReadAsync(charBuf.AsMemory(0, charBuf.Length), ct);
                     }
                     catch (OperationCanceledException)
                     {
                         TryKill(proc);
                         sourceCts.Cancel();
+                        // Tunggu task pendukung berhenti sebelum menutup handle proses dan emit Completed
+                        try { await Task.WhenAll(stderrTask, ioPollTask); } catch { }
                         FlushLogs();
 
                         long snapFiles, snapBytes;
@@ -357,85 +439,33 @@ public sealed class RobocopyEngine
 
                     if (n == 0)
                     {
-                        if (pending.Count > 0)
+                        if (lineBuilder.Length > 0)
                         {
-                            var text = Encoding.UTF8.GetString(pending.ToArray()).Trim();
+                            var text = lineBuilder.ToString().Trim('\uFEFF', ' ', '\t');
                             if (!string.IsNullOrEmpty(text) && !text.EndsWith('%'))
                                 PushLog(text);
+                            lineBuilder.Clear();
                         }
                         FlushLogs();
                         break;
                     }
 
                     for (int i = 0; i < n; i++)
-                        pending.Add(buf[i]);
-
-                    int start = 0;
-                    for (int i = 0; i < pending.Count; i++)
                     {
-                        if (pending[i] == (byte)'\r' || pending[i] == (byte)'\n')
+                        var ch = charBuf[i];
+                        if (ch == '\r' || ch == '\n')
                         {
-                            var segLen = i - start;
-                            if (segLen > 0)
+                            if (lineBuilder.Length > 0)
                             {
-                                var trimmed = Encoding.UTF8.GetString(pending.GetRange(start, segLen).ToArray()).Trim();
-                                if (!string.IsNullOrEmpty(trimmed))
-                                {
-                                    if (trimmed.EndsWith('%') &&
-                                        double.TryParse(trimmed[..^1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pct) &&
-                                        pct is >= 0 and <= 100)
-                                    {
-                                        lock (progressLock)
-                                        {
-                                            if (pct >= 100.0)
-                                            {
-                                                if (inFlightSizes.Count > 0)
-                                                {
-                                                    completedBytes += inFlightSizes.Dequeue();
-                                                    completedFiles++;
-                                                }
-                                                activeFilePct = 0.0;
-                                            }
-                                            else
-                                            {
-                                                activeFilePct = pct;
-                                            }
-                                        }
-                                        EmitProgress(false);
-                                    }
-                                    else
-                                    {
-                                        PushLog(trimmed);
-                                        if (TryParseRobocopyFileLine(trimmed, treatSameAsCopy, out var has100, out var isAlreadyDone, out var isExtra, out var bytes, out var fileName))
-                                        {
-                                            if (!isExtra)
-                                            {
-                                                lock (progressLock)
-                                                {
-                                                    currentFileName = fileName;
-                                                    if (useMt || has100 || isAlreadyDone || bytes == 0)
-                                                    {
-                                                        completedBytes += bytes;
-                                                        completedFiles++;
-                                                        activeFilePct = 0.0;
-                                                    }
-                                                    else
-                                                    {
-                                                        inFlightSizes.Enqueue(bytes);
-                                                    }
-                                                }
-                                                EmitProgress(false);
-                                            }
-                                        }
-                                    }
-                                }
+                                ProcessStdoutLine(lineBuilder.ToString());
+                                lineBuilder.Clear();
                             }
-                            start = i + 1;
+                        }
+                        else if (ch != '\0')
+                        {
+                            lineBuilder.Append(ch);
                         }
                     }
-
-                    if (start > 0)
-                        pending.RemoveRange(0, start);
 
                     if (sw.ElapsedMilliseconds - lastLogFlushMs >= 80)
                         FlushLogs();
@@ -445,15 +475,24 @@ public sealed class RobocopyEngine
                 await Task.WhenAll(stderrTask, ioPollTask);
                 await proc.WaitForExitAsync(CancellationToken.None);
 
-                if (proc.ExitCode > 0)
-                    combinedExitCode |= proc.ExitCode;
+                var exitCode = proc.ExitCode;
+                if (exitCode > 0)
+                    combinedExitCode |= exitCode;
 
                 lock (progressLock)
                 {
-                    while (inFlightSizes.Count > 0)
+                    // Hanya hitung item in-flight sebagai selesai jika robocopy tidak gagal fatal (exit code <= 7)
+                    if (exitCode is >= 0 and <= 7)
                     {
-                        completedBytes += inFlightSizes.Dequeue();
-                        completedFiles++;
+                        while (inFlightSizes.Count > 0)
+                        {
+                            completedBytes += inFlightSizes.Dequeue();
+                            completedFiles++;
+                        }
+                    }
+                    else
+                    {
+                        inFlightSizes.Clear();
                     }
                     activeFilePct = 0.0;
                     priorSourcesBytes = Math.Max(priorSourcesBytes + ioWrittenThisSource, completedBytes);
@@ -498,7 +537,7 @@ public sealed class RobocopyEngine
         if (combinedExitCode is >= 0 and <= 7)
         {
             var elapsed = Math.Max(sw.Elapsed.TotalSeconds, 0.05);
-            // Avoid fake speed spikes when exitCode == 0 (already in sync, 0 bytes copied)
+            // Hindari lonjakan kecepatan palsu saat exitCode == 0 (already in sync, 0 byte disalin)
             var transferredBytes = combinedExitCode == 0 ? finalCompletedBytes : Math.Max(totalBytes, finalCompletedBytes);
             var speedMbs = (transferredBytes / (1024.0 * 1024.0)) / elapsed;
             var finalBytes = Math.Max(totalBytes, finalCompletedBytes);
@@ -527,11 +566,54 @@ public sealed class RobocopyEngine
         });
     }
 
-    private static bool IsRobocopyErrorLine(string line)
+    internal static bool IsRobocopyErrorLine(string line)
     {
-        return line.StartsWith("ERROR ", StringComparison.OrdinalIgnoreCase)
-            || line.StartsWith("[ERROR]", StringComparison.OrdinalIgnoreCase)
-            || line.Contains(" ERROR ", StringComparison.Ordinal);
+        var trimmed = line.TrimStart();
+        return trimmed.StartsWith("[ERROR]", StringComparison.OrdinalIgnoreCase)
+            || RobocopyErrorRegex.IsMatch(trimmed);
+    }
+
+    private static string NormalizeCompareDir(string path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path);
+            if (!full.EndsWith(Path.DirectorySeparatorChar))
+                full += Path.DirectorySeparatorChar;
+            return full;
+        }
+        catch
+        {
+            return path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        }
+    }
+
+    internal static bool IsUnsafeSourceDestOverlap(string srcDir, string destRoot, string targetDir)
+    {
+        var normSrc = NormalizeCompareDir(srcDir);
+        var normDest = NormalizeCompareDir(destRoot);
+        var normTarget = NormalizeCompareDir(targetDir);
+
+        // Cegah menyalin folder ke dirinya sendiri atau ke subfolder di dalam dirinya sendiri
+        return string.Equals(normSrc, normTarget, StringComparison.OrdinalIgnoreCase)
+            || normDest.StartsWith(normSrc, StringComparison.OrdinalIgnoreCase)
+            || normTarget.StartsWith(normSrc, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static string NormalizeRobocopyArgPath(string path)
+    {
+        var trimmed = path.Trim().Trim('"');
+        if (string.IsNullOrEmpty(trimmed))
+            return trimmed;
+
+        // Pertahankan backslash tunggal untuk drive root seperti "C:\"
+        if (trimmed.Length == 2 && trimmed[1] == ':')
+            return trimmed + "\\";
+        if (trimmed.Length == 3 && trimmed[1] == ':' && (trimmed[2] == '\\' || trimmed[2] == '/'))
+            return trimmed[..2] + "\\";
+
+        // Hapus trailing backslash untuk folder biasa agar tidak memicu escape quote pada robocopy.exe
+        return trimmed.TrimEnd('\\', '/');
     }
 
     private static string QuoteArgForDisplay(string arg)
@@ -548,7 +630,7 @@ public sealed class RobocopyEngine
         }
         catch
         {
-            // Ignore
+            // Abaikan error saat proses sudah keluar
         }
     }
 

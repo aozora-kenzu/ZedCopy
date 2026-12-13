@@ -20,6 +20,7 @@ namespace ZedCopy.Views;
 public sealed partial class MainWindow : Window
 {
     private const int MaxLogLines = 600;
+    private const int MaxSpeedHistoryRows = 50;
 
     private readonly StartupContext _startupContext;
     private readonly List<PathItem> _sourceItems = new();
@@ -54,7 +55,9 @@ public sealed partial class MainWindow : Window
     private int _droppedLogLines;
 
     private CancellationTokenSource? _copyCts;
+    private CancellationTokenSource? _deleteCts;
     private CancellationTokenSource? _speedCts;
+    private bool IsAnyOperationActive => _isRunning || _isCheckingConflicts || _isDeleting || _isTestingSpeed;
     private CancellationTokenSource? _miniAutoCloseCts;
     private TaskCompletionSource<string?>? _conflictTcs;
     private UpdateCheckResult? _pendingUpdate;
@@ -177,6 +180,7 @@ public sealed partial class MainWindow : Window
         var ver = $"v{UpdaterService.CurrentVersion}";
         AboutVersionPill.Text = ver;
         AboutMetaVersion.Text = ver;
+        AboutMetaRepo.Text = UpdaterService.GitHubUrl;
         AboutUpdateStatus.Text = $"ZedCopy {ver} is up to date";
         AboutAppFolder.Text = UpdaterService.AppFolder;
         RefreshContextMenuStatus(updateCheckboxes: false);
@@ -262,9 +266,11 @@ public sealed partial class MainWindow : Window
 
     private void MainWindow_Closing(object? sender, WindowClosingEventArgs e)
     {
-        // Ensure active child processes (robocopy.exe) and background tasks stop cleanly on exit
+        // Pastikan proses anak (robocopy.exe), penghapusan, speed test, dan modal konflik berhenti bersih saat keluar
         _copyCts?.Cancel();
+        _deleteCts?.Cancel();
         _speedCts?.Cancel();
+        _conflictTcs?.TrySetResult(null);
         CancelMiniAutoClose();
 
         if (!_isMiniMode)
@@ -291,31 +297,53 @@ public sealed partial class MainWindow : Window
 
     private async void MainWindow_Opened(object? sender, EventArgs e)
     {
-        if (!_isMiniMode && _savedMaximized && WindowState != WindowState.Maximized)
+        try
         {
-            WindowState = WindowState.Maximized;
-        }
-
-        if (_startupContext.Mode == "paste")
-        {
-            if (_startupContext.AutoStart && _sourceItems.Count > 0 && !string.IsNullOrEmpty(_destPath))
+            if (!_isMiniMode)
             {
-                await StartCopyOperationAsync();
-            }
-            else
-            {
-                MiniStatusText.Text = "Clipboard has no files/folders — copy with Ctrl+C first";
-                BtnMiniRetry.Content = "Read Clipboard";
-                BtnMiniRetry.IsVisible = true;
-                BtnMiniDone.IsVisible = true;
-            }
-        }
+                // Validasi ulang koordinat layar setelah window terbuka (beberapa konfigurasi multi-monitor belum siap di konstruktor)
+                if (!_savedMaximized && WindowStartupLocation != WindowStartupLocation.Manual
+                    && _savedNormalX.HasValue && _savedNormalY.HasValue
+                    && IsPositionOnAnyScreen(_savedNormalX.Value, _savedNormalY.Value))
+                {
+                    Position = new PixelPoint(_savedNormalX.Value, _savedNormalY.Value);
+                }
 
-        _ = Task.Run(async () =>
+                if (_savedMaximized && WindowState != WindowState.Maximized)
+                {
+                    WindowState = WindowState.Maximized;
+                }
+            }
+
+            if (_startupContext.Mode == "paste")
+            {
+                if (_startupContext.AutoStart && _sourceItems.Count > 0 && !string.IsNullOrEmpty(_destPath))
+                {
+                    await StartCopyOperationAsync();
+                }
+                else
+                {
+                    MiniStatusText.Text = "Clipboard has no files/folders — copy with Ctrl+C first";
+                    BtnMiniRetry.Content = "Read Clipboard";
+                    BtnMiniRetry.IsVisible = true;
+                    BtnMiniDone.IsVisible = true;
+                }
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(1500);
+                    await Dispatcher.UIThread.InvokeAsync(() => RunUpdateCheckAsync(isAuto: true));
+                }
+                catch { }
+            });
+        }
+        catch (Exception ex)
         {
-            await Task.Delay(1500);
-            await Dispatcher.UIThread.InvokeAsync(() => RunUpdateCheckAsync(isAuto: true));
-        });
+            AppendLog($"[ERROR] Startup error: {ex.Message}");
+        }
     }
 
     // ==================== WINDOW CONTROLS & MODES ====================
@@ -923,26 +951,40 @@ public sealed partial class MainWindow : Window
 
     private async Task BrowseFilesAsync(string title, Action<List<string>> onPicked)
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        try
         {
-            Title = title,
-            AllowMultiple = true
-        });
-        var paths = files.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrWhiteSpace(p)).Cast<string>().ToList();
-        if (paths.Count > 0)
-            onPicked(paths);
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = title,
+                AllowMultiple = true
+            });
+            var paths = files.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrWhiteSpace(p)).Cast<string>().ToList();
+            if (paths.Count > 0)
+                onPicked(paths);
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[ERROR] File picker failed: {ex.Message}");
+        }
     }
 
     private async Task BrowseFoldersAsync(string title, bool multiple, Action<List<string>> onPicked)
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        try
         {
-            Title = title,
-            AllowMultiple = multiple
-        });
-        var paths = folders.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrWhiteSpace(p)).Cast<string>().ToList();
-        if (paths.Count > 0)
-            onPicked(paths);
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = title,
+                AllowMultiple = multiple
+            });
+            var paths = folders.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrWhiteSpace(p)).Cast<string>().ToList();
+            if (paths.Count > 0)
+                onPicked(paths);
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[ERROR] Folder picker failed: {ex.Message}");
+        }
     }
 
     private async void BtnBrowseSrcFiles_Click(object? sender, RoutedEventArgs e) => await BrowseFilesAsync("Select Source Files", AddSourcePaths);
@@ -1117,25 +1159,36 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void BtnStart_Click(object? sender, RoutedEventArgs e) => await StartCopyOperationAsync();
+    private async void BtnStart_Click(object? sender, RoutedEventArgs e)
+    {
+        try { await StartCopyOperationAsync(); }
+        catch (Exception ex) { AppendLog($"[ERROR] {ex.Message}"); }
+    }
 
     private async void BtnMiniRetry_Click(object? sender, RoutedEventArgs e)
     {
-        if (_isRunning || _isCheckingConflicts) return;
-        if (_sourceItems.Count == 0)
+        try
         {
-            var clipPaths = Win32Interop.ReadClipboardFilePaths();
-            if (clipPaths.Count > 0)
+            if (IsAnyOperationActive) return;
+            if (_sourceItems.Count == 0)
             {
-                AddSourcePaths(clipPaths);
+                var clipPaths = Win32Interop.ReadClipboardFilePaths();
+                if (clipPaths.Count > 0)
+                {
+                    AddSourcePaths(clipPaths);
+                }
+                else
+                {
+                    MiniStatusText.Text = "Clipboard still has no files or folders.";
+                    return;
+                }
             }
-            else
-            {
-                MiniStatusText.Text = "Clipboard still has no files or folders.";
-                return;
-            }
+            await StartCopyOperationAsync();
         }
-        await StartCopyOperationAsync();
+        catch (Exception ex)
+        {
+            AppendLog($"[ERROR] {ex.Message}");
+        }
     }
 
     private void BtnCancel_Click(object? sender, RoutedEventArgs e)
@@ -1147,15 +1200,23 @@ public sealed partial class MainWindow : Window
     private async Task StartCopyOperationAsync()
     {
         if (_isRunning || _isCheckingConflicts) return;
+        if (_isDeleting || _isTestingSpeed)
+        {
+            CopyStatusText.Text = "Busy: wait for the active Delete or Speed Test operation to finish.";
+            if (_isMiniMode)
+                MiniStatusText.Text = CopyStatusText.Text;
+            return;
+        }
 
-        // Commit typed paths even if the user clicked Start without pressing Enter
-        if (_sourceItems.Count == 0 && !string.IsNullOrWhiteSpace(InputSource.Text))
+        // Commit teks path yang diketik meskipun daftar sumber/tujuan sudah terisi sebelumnya
+        if (!string.IsNullOrWhiteSpace(InputSource.Text))
         {
             var pendingSrc = InputSource.Text;
             InputSource.Text = string.Empty;
             AddSourcePaths([pendingSrc]);
         }
-        if (string.IsNullOrEmpty(_destPath) && !string.IsNullOrWhiteSpace(InputDest.Text))
+        if (!string.IsNullOrWhiteSpace(InputDest.Text) &&
+            !string.Equals(CleanInputPath(InputDest.Text), _destPath, StringComparison.OrdinalIgnoreCase))
         {
             SetDestination(InputDest.Text);
         }
@@ -1633,7 +1694,19 @@ public sealed partial class MainWindow : Window
 
     private void BtnApplyDelete_Click(object? sender, RoutedEventArgs e)
     {
+        if (!string.IsNullOrWhiteSpace(InputDelete.Text))
+        {
+            var pendingDel = InputDelete.Text;
+            InputDelete.Text = string.Empty;
+            AddDeletePaths([pendingDel]);
+        }
+
         if (_deleteItems.Count == 0 || _isDeleting) return;
+        if (_isRunning || _isCheckingConflicts || _isTestingSpeed)
+        {
+            DeleteStatusText.Text = "Busy: wait for the active Copy or Speed Test operation to finish.";
+            return;
+        }
 
         var dirCount = _deleteItems.Count(i => i.IsDir);
         var fileCount = _deleteItems.Count - dirCount;
@@ -1669,20 +1742,45 @@ public sealed partial class MainWindow : Window
 
     private async void BtnConfirmExecute_Click(object? sender, RoutedEventArgs e)
     {
-        if (_isDeleting || _deleteItems.Count == 0) return;
-        DeleteConfirmModal.IsVisible = false;
-        await ExecuteDeleteOperationAsync();
+        try
+        {
+            if (_isDeleting || _deleteItems.Count == 0) return;
+            DeleteConfirmModal.IsVisible = false;
+            await ExecuteDeleteOperationAsync();
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[ERROR] {ex.Message}");
+        }
     }
 
-    private async void BtnMiniDelApply_Click(object? sender, RoutedEventArgs e) => await ExecuteDeleteOperationAsync();
+    private async void BtnMiniDelApply_Click(object? sender, RoutedEventArgs e)
+    {
+        try { await ExecuteDeleteOperationAsync(); }
+        catch (Exception ex) { AppendLog($"[ERROR] {ex.Message}"); }
+    }
+
+    private void BtnStopDelete_Click(object? sender, RoutedEventArgs e)
+    {
+        _deleteCts?.Cancel();
+        AppendLog("[SYSTEM] Delete operation cancelled by user.");
+    }
 
     private async Task ExecuteDeleteOperationAsync()
     {
         if (_isDeleting || _deleteItems.Count == 0) return;
+        if (_isRunning || _isCheckingConflicts || _isTestingSpeed)
+        {
+            DeleteStatusText.Text = "Busy: wait for the active Copy or Speed Test operation to finish.";
+            if (_miniViewType == "delete")
+                MiniDelStatusText.Text = DeleteStatusText.Text;
+            return;
+        }
 
         CancelMiniAutoClose();
         _isDeleting = true;
         BtnApplyDelete.IsEnabled = false;
+        BtnStopDelete.IsVisible = true;
         DeleteResultBadge.IsVisible = false;
         DeletePercentText.Text = "0%";
         DeleteSpeedText.Text = "0 items/s";
@@ -1704,6 +1802,9 @@ public sealed partial class MainWindow : Window
 
         AppendLog($"[DELETE] Starting deletion of {Pluralize(_deleteItems.Count, "item")}...");
 
+        _deleteCts?.Dispose();
+        _deleteCts = new CancellationTokenSource();
+
         var engine = new FastDeleteEngine();
         engine.ProgressChanged += p => Dispatcher.UIThread.Post(() => HandleDeleteProgress(p));
         engine.LogReceived += line => Dispatcher.UIThread.Post(() => AppendLog(line));
@@ -1711,11 +1812,12 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            await engine.RunAsync(_deleteItems.Select(i => i.Path).ToList());
+            await engine.RunAsync(_deleteItems.Select(i => i.Path).ToList(), _deleteCts.Token);
         }
         catch (Exception ex)
         {
             _isDeleting = false;
+            BtnStopDelete.IsVisible = false;
             BtnApplyDelete.IsEnabled = _deleteItems.Count > 0;
             DeleteProgressBar.IsIndeterminate = false;
             DeleteStatusText.Text = $"Error: {ex.Message}";
@@ -1759,41 +1861,68 @@ public sealed partial class MainWindow : Window
 
     private void HandleDeleteDone(DeleteSummary summary)
     {
-        var deletedSet = new HashSet<string>(summary.DeletedPaths, StringComparer.OrdinalIgnoreCase);
-        _deleteItems.RemoveAll(i => deletedSet.Contains(i.Path));
+        var removeSet = new HashSet<string>(summary.DeletedPaths, StringComparer.OrdinalIgnoreCase);
+        foreach (var skipped in summary.SkippedPaths)
+            removeSet.Add(skipped);
+        _deleteItems.RemoveAll(i => removeSet.Contains(i.Path));
 
         _isDeleting = false;
+        BtnStopDelete.IsVisible = false;
         DeleteProgressBar.IsIndeterminate = false;
-        DeleteProgressBar.Value = 100;
-        DeletePercentText.Text = "100%";
+
+        var okCount = summary.DeletedPaths.Count;
+        var skipCount = summary.SkippedPaths.Count;
+        var errCount = summary.FailedPaths.Count;
+        var allClean = !summary.Cancelled && errCount == 0;
+
+        if (allClean)
+        {
+            DeleteProgressBar.Value = 100;
+            DeletePercentText.Text = "100%";
+        }
 
         RenderDeleteQueue();
 
         if (_miniViewType == "delete")
         {
             MiniDelProgressBar.IsIndeterminate = false;
-            MiniDelProgressBar.Value = 100;
-            MiniDelPercentText.Text = "100%";
+            if (allClean)
+            {
+                MiniDelProgressBar.Value = 100;
+                MiniDelPercentText.Text = "100%";
+            }
             BtnMiniDelCancel.IsVisible = false;
             BtnMiniDelApply.IsVisible = false;
             BtnMiniDelDone.IsVisible = true;
         }
 
-        var okCount = summary.DeletedPaths.Count;
-        var errCount = summary.FailedPaths.Count;
         string finalMsg;
-
-        if (errCount == 0)
+        if (summary.Cancelled)
+        {
+            MainSpeedChart.SetTheme(SpeedChartTheme.Muted);
+            MiniDelSpeedChart.SetTheme(SpeedChartTheme.Muted);
+            SetDeleteResultBadge("stopped", "■ STOPPED", $"{okCount} deleted before cancellation");
+            finalMsg = $"Cancelled by user ({okCount} deleted, {_deleteItems.Count} remaining).";
+        }
+        else if (errCount == 0 && okCount == 0 && skipCount > 0)
+        {
+            MainSpeedChart.SetTheme(SpeedChartTheme.Muted, 100);
+            MiniDelSpeedChart.SetTheme(SpeedChartTheme.Muted, 100);
+            SetDeleteResultBadge("stopped", $"SKIPPED ({skipCount})", $"{Pluralize(skipCount, "item")} not found on disk");
+            finalMsg = $"Done: {Pluralize(skipCount, "item")} not found (skipped).";
+        }
+        else if (errCount == 0)
         {
             MainSpeedChart.SetTheme(SpeedChartTheme.Green, 100);
             MiniDelSpeedChart.SetTheme(SpeedChartTheme.Green, 100);
-            SetDeleteResultBadge("success", $"✓ DELETED ({okCount})", $"{Pluralize(okCount, "item")} permanently deleted");
-            finalMsg = $"Done: {Pluralize(okCount, "item")} permanently deleted.";
+            var skipSuffix = skipCount > 0 ? $", {skipCount} skipped" : string.Empty;
+            SetDeleteResultBadge("success", $"✓ DELETED ({okCount})", $"{Pluralize(okCount, "item")} permanently deleted{skipSuffix}");
+            finalMsg = $"Done: {Pluralize(okCount, "item")} permanently deleted{skipSuffix}.";
         }
         else if (okCount > 0)
         {
-            MainSpeedChart.SetTheme(SpeedChartTheme.Amber, 100);
-            MiniDelSpeedChart.SetTheme(SpeedChartTheme.Amber, 100);
+            MainSpeedChart.SetTheme(SpeedChartTheme.Amber);
+            MiniDelSpeedChart.SetTheme(SpeedChartTheme.Amber);
             SetDeleteResultBadge("warn", $"⚠ PARTIAL ({errCount} err)", $"{okCount} deleted, {errCount} failed");
             finalMsg = $"Done: {okCount} deleted, {errCount} failed (check Output Log).";
         }
@@ -1809,7 +1938,7 @@ public sealed partial class MainWindow : Window
         if (_miniViewType == "delete")
         {
             MiniDelStatusText.Text = finalMsg;
-            if (errCount == 0 && ChkMiniDelAutoClose.IsChecked == true)
+            if (allClean && ChkMiniDelAutoClose.IsChecked == true)
                 ScheduleMiniAutoClose();
         }
     }
@@ -1883,11 +2012,18 @@ public sealed partial class MainWindow : Window
         };
 
         SpeedHistoryPanel.Children.Insert(0, row);
+        while (SpeedHistoryPanel.Children.Count > MaxSpeedHistoryRows)
+            SpeedHistoryPanel.Children.RemoveAt(SpeedHistoryPanel.Children.Count - 1);
     }
 
     private async void BtnStartSpeedTest_Click(object? sender, RoutedEventArgs e)
     {
         if (_isTestingSpeed) return;
+        if (_isRunning || _isCheckingConflicts || _isDeleting)
+        {
+            SpeedTestStatusText.Text = "Busy: wait for the active Copy or Delete operation to finish.";
+            return;
+        }
 
         _isTestingSpeed = true;
         _lastSpeedResult = null;
@@ -1928,7 +2064,14 @@ public sealed partial class MainWindow : Window
         engine.LogReceived += line => Dispatcher.UIThread.Post(() => AppendLog(line));
         engine.Completed += res => Dispatcher.UIThread.Post(() => HandleSpeedTestDone(res));
 
-        await engine.RunAsync(_speedStandardProfile, _speedCts.Token);
+        try
+        {
+            await engine.RunAsync(_speedStandardProfile, _speedCts.Token);
+        }
+        catch (Exception ex)
+        {
+            HandleSpeedTestDone(new SpeedTestResult { ErrorMessage = ex.Message });
+        }
     }
 
     private void BtnStopSpeedTest_Click(object? sender, RoutedEventArgs e)
@@ -2139,7 +2282,11 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { AppendLog($"[ERROR] {ex.Message}"); }
     }
 
-    private async void BtnCheckUpdate_Click(object? sender, RoutedEventArgs e) => await RunUpdateCheckAsync(isAuto: false);
+    private async void BtnCheckUpdate_Click(object? sender, RoutedEventArgs e)
+    {
+        try { await RunUpdateCheckAsync(isAuto: false); }
+        catch (Exception ex) { AppendLog($"[UPDATE ERROR] {ex.Message}"); }
+    }
 
     private async Task RunUpdateCheckAsync(bool isAuto)
     {
@@ -2204,14 +2351,18 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            await UpdaterService.ApplyPortableUpdateAsync(_pendingUpdate.DownloadUrl, status =>
-            {
-                Dispatcher.UIThread.Post(() =>
+            await UpdaterService.ApplyPortableUpdateAsync(
+                _pendingUpdate.DownloadUrl,
+                _pendingUpdate.Sha256Url,
+                _pendingUpdate.AssetName,
+                status =>
                 {
-                    AboutUpdateStatus.Text = status;
-                    UpdateBannerText.Text = status;
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        AboutUpdateStatus.Text = status;
+                        UpdateBannerText.Text = status;
+                    });
                 });
-            });
             Close();
         }
         catch (Exception ex)

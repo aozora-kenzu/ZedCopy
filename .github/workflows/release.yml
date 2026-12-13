@@ -1,0 +1,93 @@
+name: Release Portable
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Extract and validate release notes from CHANGELOG.md
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag.TrimStart('v')
+          if (-not (Test-Path 'CHANGELOG.md')) {
+            throw 'CHANGELOG.md not found.'
+          }
+
+          $lines = Get-Content -Path 'CHANGELOG.md' -Encoding UTF8
+          $startIdx = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match "^## \[$([Regex]::Escape($ver))\](?:\s+-\s+.*)?$") {
+              $startIdx = $i
+              break
+            }
+          }
+          if ($startIdx -lt 0) {
+            throw "Version section '## [$ver]' was not found in CHANGELOG.md."
+          }
+
+          $section = New-Object System.Collections.Generic.List[string]
+          for ($j = $startIdx + 1; $j -lt $lines.Count; $j++) {
+            if ($lines[$j] -match '^## \[') { break }
+            $section.Add($lines[$j])
+          }
+
+          $headline = ($section | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
+          if ([string]::IsNullOrWhiteSpace($headline) -or $headline.Trim().StartsWith('### ')) {
+            throw "Release section for $ver is missing a short summary headline immediately under '## [$ver]'."
+          }
+          if ($headline.Trim().Length -gt 80) {
+            throw "Release headline exceeds 80 characters ($($headline.Trim().Length) chars): $headline"
+          }
+
+          $notes = ($section -join "`n").Trim()
+          [System.IO.File]::WriteAllText('RELEASE_NOTES.md', $notes, [System.Text.UTF8Encoding]::new($false))
+          Write-Host "Extracted RELEASE_NOTES.md for $tag (headline length: $($headline.Trim().Length))"
+
+      - name: Verify project version matches tag
+        shell: pwsh
+        run: |
+          $tagVersion = "${{ github.ref_name }}".TrimStart('v')
+          [xml]$csproj = Get-Content -Path 'ZedCopy.csproj' -Encoding UTF8
+          $projVersion = ($csproj.Project.PropertyGroup.Version | Where-Object { $_ -and $_.Trim().Length -gt 0 } | Select-Object -First 1).Trim()
+          if ($projVersion -ne $tagVersion) {
+            throw "Version mismatch: tag is v$tagVersion but ZedCopy.csproj has $projVersion."
+          }
+
+      - name: Build, test, and publish portable win-x64 assets
+        shell: pwsh
+        run: |
+          .\scripts\publish.ps1 -Configuration Release -Runtime win-x64 -NoPause
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "ZedCopy - ${{ github.ref_name }}"
+          body_path: RELEASE_NOTES.md
+          generate_release_notes: false
+          draft: false
+          prerelease: false
+          files: |
+            dist/win-x64/ZedCopy.exe
+            dist/win-x64/ZedCopy.exe.sha256
+            dist/win-x64/ZedCopy-${{ github.ref_name }}-win-x64-portable.zip
+            dist/win-x64/ZedCopy-${{ github.ref_name }}-win-x64-portable.zip.sha256

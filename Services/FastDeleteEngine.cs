@@ -9,15 +9,35 @@ public sealed class FastDeleteEngine
     public event Action<string>? LogReceived;
     public event Action<DeleteSummary>? Completed;
 
-    public Task RunAsync(IReadOnlyList<string> paths)
+    public Task RunAsync(IReadOnlyList<string> paths, CancellationToken ct = default)
     {
         return Task.Run(() =>
         {
+            var deletedPaths = new List<string>();
+            var skippedPaths = new List<string>();
+            var failedPaths = new List<string>();
+
             long totalItems = 0;
-            foreach (var p in paths)
+            try
             {
-                if (!IsDriveRoot(p) && PathExists(p))
-                    totalItems += CountEntries(p);
+                foreach (var p in paths)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!IsDriveRoot(p) && PathExists(p))
+                        totalItems += CountEntries(p, ct);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                LogReceived?.Invoke("[DELETE] Operation cancelled during pre-scan.");
+                Completed?.Invoke(new DeleteSummary
+                {
+                    DeletedPaths = deletedPaths,
+                    SkippedPaths = skippedPaths,
+                    FailedPaths = failedPaths,
+                    Cancelled = true
+                });
+                return;
             }
 
             var sw = Stopwatch.StartNew();
@@ -29,7 +49,7 @@ public sealed class FastDeleteEngine
             void EmitNow(string currentPath)
             {
                 var nowSec = Math.Max(sw.Elapsed.TotalSeconds, 0.05);
-                var percent = totalItems > 0 ? Math.Min((deletedItems / (double)totalItems) * 100.0, 100.0) : 100.0;
+                var percent = totalItems > 0 ? Math.Min((deletedItems / (double)totalItems) * 100.0, 99.0) : 0.0;
                 var avgItemsSec = deletedItems / nowSec;
 
                 speedSamples.Enqueue((nowSec, deletedItems));
@@ -69,11 +89,15 @@ public sealed class FastDeleteEngine
 
             EmitNow(string.Empty);
 
-            var deletedPaths = new List<string>();
-            var failedPaths = new List<string>();
-
+            bool cancelled = false;
             foreach (var p in paths)
             {
+                if (ct.IsCancellationRequested)
+                {
+                    cancelled = true;
+                    break;
+                }
+
                 if (IsDriveRoot(p))
                 {
                     LogReceived?.Invoke($"[BLOCKED] Deleting a drive root is not allowed: {p}");
@@ -84,14 +108,15 @@ public sealed class FastDeleteEngine
                 if (!PathExists(p))
                 {
                     LogReceived?.Invoke($"[SKIP] Path not found: {p}");
-                    deletedPaths.Add(p);
+                    skippedPaths.Add(p);
                     continue;
                 }
 
+                var longPath = ToLongPath(p);
                 FileAttributes attrs;
                 try
                 {
-                    attrs = File.GetAttributes(p);
+                    attrs = File.GetAttributes(longPath);
                 }
                 catch (Exception ex)
                 {
@@ -108,9 +133,24 @@ public sealed class FastDeleteEngine
                     LogReceived?.Invoke($"[DELETE DIR] Deleting folder and all contents: {p}");
                     try
                     {
-                        ForceRemoveDirAll(p, Tick);
-                        LogReceived?.Invoke($"[OK] Folder deleted: {p}");
-                        deletedPaths.Add(p);
+                        var entryErrors = new List<string>();
+                        var ok = ForceRemoveDirAll(longPath, Tick, entryErrors, ct);
+                        if (ok)
+                        {
+                            LogReceived?.Invoke($"[OK] Folder deleted: {p}");
+                            deletedPaths.Add(p);
+                        }
+                        else
+                        {
+                            LogReceived?.Invoke($"[ERROR] Folder partially deleted ({entryErrors.Count} item error(s)): {p}");
+                            failedPaths.Add(p);
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        cancelled = true;
+                        LogReceived?.Invoke($"[DELETE] Cancelled while deleting folder: {p}");
+                        break;
                     }
                     catch (Exception ex)
                     {
@@ -120,12 +160,12 @@ public sealed class FastDeleteEngine
                 }
                 else if (isDir && isReparse)
                 {
-                    // Junction / directory symlink: remove link only, never delete target contents
+                    // Junction / directory symlink: hapus tautannya saja, jangan hapus isi target
                     LogReceived?.Invoke($"[DELETE LINK] Removing directory symlink/junction: {p}");
                     try
                     {
-                        ClearReadOnly(p);
-                        Directory.Delete(p, recursive: false);
+                        ClearRestrictiveAttributes(longPath);
+                        Directory.Delete(longPath, recursive: false);
                         Tick(p);
                         LogReceived?.Invoke($"[OK] Link removed: {p}");
                         deletedPaths.Add(p);
@@ -141,7 +181,7 @@ public sealed class FastDeleteEngine
                     LogReceived?.Invoke($"[DELETE FILE] Deleting file: {p}");
                     try
                     {
-                        ForceRemoveFile(p);
+                        ForceRemoveFile(longPath);
                         Tick(p);
                         LogReceived?.Invoke($"[OK] File deleted: {p}");
                         deletedPaths.Add(p);
@@ -155,13 +195,18 @@ public sealed class FastDeleteEngine
             }
 
             var elapsedTotal = Math.Max(sw.Elapsed.TotalSeconds, 0.05);
-            var finalItems = Math.Max(deletedItems, totalItems);
-            var finalAvg = finalItems / elapsedTotal;
+            var allSucceeded = !cancelled && failedPaths.Count == 0;
+            var finalPercent = allSucceeded
+                ? 100.0
+                : totalItems > 0
+                    ? Math.Min((deletedItems / (double)totalItems) * 100.0, 99.0)
+                    : 0.0;
+            var finalAvg = deletedItems / elapsedTotal;
 
             ProgressChanged?.Invoke(new DeleteProgress
             {
-                Percent = 100.0,
-                DeletedItems = finalItems,
+                Percent = finalPercent,
+                DeletedItems = deletedItems,
                 TotalItems = totalItems,
                 SpeedItemsSec = finalAvg,
                 AvgItemsSec = finalAvg,
@@ -171,12 +216,40 @@ public sealed class FastDeleteEngine
             Completed?.Invoke(new DeleteSummary
             {
                 DeletedPaths = deletedPaths,
-                FailedPaths = failedPaths
+                SkippedPaths = skippedPaths,
+                FailedPaths = failedPaths,
+                Cancelled = cancelled
             });
-        });
+        }, CancellationToken.None);
     }
 
-    private static bool PathExists(string path) => File.Exists(path) || Directory.Exists(path);
+    private static string ToLongPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.StartsWith(@"\\?\", StringComparison.Ordinal))
+            return path;
+
+        try
+        {
+            var full = Path.GetFullPath(path);
+            if (full.Length < 240)
+                return full;
+
+            if (full.StartsWith(@"\\", StringComparison.Ordinal))
+                return @"\\?\UNC\" + full[2..];
+
+            return @"\\?\" + full;
+        }
+        catch
+        {
+            return path;
+        }
+    }
+
+    private static bool PathExists(string path)
+    {
+        var lp = ToLongPath(path);
+        return File.Exists(lp) || Directory.Exists(lp);
+    }
 
     public static bool IsDriveRoot(string path)
     {
@@ -190,49 +263,60 @@ public sealed class FastDeleteEngine
         }
         catch
         {
-            return false;
+            // Fail-closed: blokir jika path tidak valid dan gagal dinormalisasi
+            return true;
         }
     }
 
-    private static long CountEntries(string path)
+    private static long CountEntries(string path, CancellationToken ct)
     {
-        if (!PathExists(path))
+        ct.ThrowIfCancellationRequested();
+        var lp = ToLongPath(path);
+        if (!File.Exists(lp) && !Directory.Exists(lp))
             return 0;
 
         FileAttributes attrs;
         try
         {
-            attrs = File.GetAttributes(path);
+            attrs = File.GetAttributes(lp);
         }
         catch
         {
             return 1;
         }
 
-        // Do not recurse into symlinks / directory junctions
+        // Jangan masuk ke dalam symlink / directory junction
         if ((attrs & FileAttributes.Directory) == 0 || (attrs & FileAttributes.ReparsePoint) != 0)
             return 1;
 
         long count = 1;
         try
         {
-            foreach (var entry in Directory.EnumerateFileSystemEntries(path))
-                count += CountEntries(entry);
+            foreach (var entry in Directory.EnumerateFileSystemEntries(lp))
+            {
+                ct.ThrowIfCancellationRequested();
+                count += CountEntries(entry, ct);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch
         {
-            // Ignore unreadable subdirs during pre-count
+            // Abaikan subfolder yang tidak bisa dibaca saat pre-count
         }
         return count;
     }
 
-    private static void ClearReadOnly(string path)
+    private static void ClearRestrictiveAttributes(string path)
     {
         try
         {
             var attrs = File.GetAttributes(path);
-            if ((attrs & FileAttributes.ReadOnly) != 0)
-                File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
+            const FileAttributes mask = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System;
+            if ((attrs & mask) != 0)
+                File.SetAttributes(path, attrs & ~mask);
         }
         catch
         {
@@ -248,39 +332,83 @@ public sealed class FastDeleteEngine
         }
         catch
         {
-            ClearReadOnly(path);
+            ClearRestrictiveAttributes(path);
             File.Delete(path);
         }
     }
 
-    private static void ForceRemoveDirAll(string path, Action<string> tick)
+    private bool ForceRemoveDirAll(string path, Action<string> tick, List<string> errors, CancellationToken ct)
     {
-        ClearReadOnly(path);
-        foreach (var entry in Directory.EnumerateFileSystemEntries(path))
-        {
-            var attrs = File.GetAttributes(entry);
-            bool isDir = (attrs & FileAttributes.Directory) != 0;
-            bool isReparse = (attrs & FileAttributes.ReparsePoint) != 0;
+        ct.ThrowIfCancellationRequested();
+        ClearRestrictiveAttributes(path);
 
-            if (isDir && !isReparse)
+        IEnumerable<string> entries;
+        try
+        {
+            entries = Directory.EnumerateFileSystemEntries(path);
+        }
+        catch (Exception ex)
+        {
+            errors.Add(path);
+            LogReceived?.Invoke($"[ERROR] Cannot enumerate {path}: {ex.Message}");
+            return false;
+        }
+
+        bool allOk = true;
+        foreach (var entry in entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
             {
-                ForceRemoveDirAll(entry, tick);
+                var attrs = File.GetAttributes(entry);
+                bool isDir = (attrs & FileAttributes.Directory) != 0;
+                bool isReparse = (attrs & FileAttributes.ReparsePoint) != 0;
+
+                if (isDir && !isReparse)
+                {
+                    if (!ForceRemoveDirAll(entry, tick, errors, ct))
+                        allOk = false;
+                }
+                else if (isDir && isReparse)
+                {
+                    ClearRestrictiveAttributes(entry);
+                    Directory.Delete(entry, recursive: false);
+                    tick(entry);
+                }
+                else
+                {
+                    ForceRemoveFile(entry);
+                    tick(entry);
+                }
             }
-            else if (isDir && isReparse)
+            catch (OperationCanceledException)
             {
-                ClearReadOnly(entry);
-                Directory.Delete(entry, recursive: false);
-                tick(entry);
+                throw;
             }
-            else
+            catch (Exception ex)
             {
-                ForceRemoveFile(entry);
-                tick(entry);
+                // Lanjutkan menghapus item lain yang tidak terkunci daripada membatalkan seluruh folder
+                allOk = false;
+                errors.Add(entry);
+                LogReceived?.Invoke($"[ERROR] Failed to delete {entry}: {ex.Message}");
             }
         }
 
-        ClearReadOnly(path);
-        Directory.Delete(path, recursive: false);
-        tick(path);
+        if (!allOk)
+            return false;
+
+        try
+        {
+            ClearRestrictiveAttributes(path);
+            Directory.Delete(path, recursive: false);
+            tick(path);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            errors.Add(path);
+            LogReceived?.Invoke($"[ERROR] Failed to remove directory {path}: {ex.Message}");
+            return false;
+        }
     }
 }
