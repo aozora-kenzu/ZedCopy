@@ -53,8 +53,7 @@ public static class UpdaterService
             || string.Equals(host, "api.github.com", StringComparison.OrdinalIgnoreCase)
             || string.Equals(host, "objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
             || string.Equals(host, "release-assets.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(host, "github-releases.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+            || string.Equals(host, "github-releases.githubusercontent.com", StringComparison.OrdinalIgnoreCase);
     }
 
     private static (long Major, long Minor, long Patch) ParseSemver(string version)
@@ -185,7 +184,10 @@ public static class UpdaterService
         if (!IsTrustedReleaseUrl(downloadUrl))
             throw new InvalidOperationException("Update download URL is not from a trusted GitHub Releases host.");
 
-        if (!string.IsNullOrEmpty(sha256Url) && !IsTrustedReleaseUrl(sha256Url))
+        if (string.IsNullOrWhiteSpace(sha256Url))
+            throw new InvalidOperationException("Release is missing a SHA-256 checksum asset — update aborted.");
+
+        if (!IsTrustedReleaseUrl(sha256Url))
             throw new InvalidOperationException("Checksum URL is not from a trusted GitHub Releases host.");
 
         var currentExe = Environment.ProcessPath
@@ -210,41 +212,56 @@ public static class UpdaterService
             throw new InvalidOperationException("Downloaded file is invalid or incomplete.");
         }
 
-        // Verifikasi integritas SHA-256 jika aset checksum tersedia pada release
-        if (!string.IsNullOrEmpty(sha256Url))
+        // Verifikasi integritas SHA-256 aset release
+        onStatus("Verifying SHA-256 checksum...");
+        try
         {
-            onStatus("Verifying SHA-256 checksum...");
-            try
-            {
-                using var client = CreateClient();
-                var shaText = await client.GetStringAsync(sha256Url);
-                var expectedHash = ExtractExpectedSha256(shaText, expectedAssetName);
-                if (string.IsNullOrEmpty(expectedHash))
-                    throw new InvalidOperationException("Could not parse expected SHA-256 hash from release checksum file.");
+            using var client = CreateClient();
+            var shaText = await client.GetStringAsync(sha256Url);
+            var expectedHash = ExtractExpectedSha256(shaText, expectedAssetName);
+            if (string.IsNullOrEmpty(expectedHash))
+                throw new InvalidOperationException("Could not parse expected SHA-256 hash from release checksum file.");
 
-                await using var verifyStream = new FileStream(tmpExe, FileMode.Open, FileAccess.Read, FileShare.Read);
-                var actualBytes = await SHA256.HashDataAsync(verifyStream);
-                var actualHash = Convert.ToHexString(actualBytes);
+            await using var verifyStream = new FileStream(tmpExe, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var actualBytes = await SHA256.HashDataAsync(verifyStream);
+            var actualHash = Convert.ToHexString(actualBytes);
 
-                if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("SHA-256 checksum mismatch — downloaded binary rejected.");
-            }
-            catch
-            {
-                try { File.Delete(tmpExe); } catch { }
-                throw;
-            }
+            if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("SHA-256 checksum mismatch — downloaded binary rejected.");
+        }
+        catch
+        {
+            try { File.Delete(tmpExe); } catch { }
+            throw;
         }
 
         onStatus("Installing update & restarting...");
 
         var scriptPath = Path.Combine(Path.GetTempPath(), $"zedcopy_update_{Environment.ProcessId}.cmd");
+        var scriptContent = BuildUpdateBatchScript(tmpExe, currentExe);
+
+        await File.WriteAllTextAsync(scriptPath, scriptContent, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = "cmd.exe",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("/C");
+        psi.ArgumentList.Add(scriptPath);
+        Process.Start(psi);
+    }
+
+    internal static string BuildUpdateBatchScript(string tmpExe, string currentExe)
+    {
         // Escape % menjadi %% untuk keamanan variabel batch cmd.exe
         var srcEscaped = tmpExe.Replace("\"", "").Replace("%", "%%");
         var dstEscaped = currentExe.Replace("\"", "").Replace("%", "%%");
 
-        var scriptContent =
+        return
             "@echo off\r\n" +
+            "chcp 65001 >nul\r\n" +
             "setlocal\r\n" +
             $"set \"SRC={srcEscaped}\"\r\n" +
             $"set \"DST={dstEscaped}\"\r\n" +
@@ -259,18 +276,6 @@ public static class UpdaterService
             ":launch\r\n" +
             "start \"\" \"%DST%\"\r\n" +
             "del /F /Q \"%~f0\" >nul 2>&1\r\n";
-
-        await File.WriteAllTextAsync(scriptPath, scriptContent);
-
-        var psi = new ProcessStartInfo
-        {
-            FileName = "cmd.exe",
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        psi.ArgumentList.Add("/C");
-        psi.ArgumentList.Add(scriptPath);
-        Process.Start(psi);
     }
 
     internal static string? ExtractExpectedSha256(string content, string? assetName)

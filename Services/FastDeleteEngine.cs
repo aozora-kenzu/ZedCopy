@@ -223,7 +223,7 @@ public sealed class FastDeleteEngine
         }, CancellationToken.None);
     }
 
-    private static string ToLongPath(string path)
+    internal static string ToLongPath(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || path.StartsWith(@"\\?\", StringComparison.Ordinal))
             return path;
@@ -350,6 +350,7 @@ public sealed class FastDeleteEngine
     private bool ForceRemoveDirAll(string path, Action<string> tick, List<string> errors, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        path = ToLongPath(path);
         ClearRestrictiveAttributes(path);
 
         IEnumerable<string> entries;
@@ -368,27 +369,28 @@ public sealed class FastDeleteEngine
         foreach (var entry in entries)
         {
             ct.ThrowIfCancellationRequested();
+            var entryPath = ToLongPath(entry);
             try
             {
-                var attrs = File.GetAttributes(entry);
+                var attrs = File.GetAttributes(entryPath);
                 bool isDir = (attrs & FileAttributes.Directory) != 0;
                 bool isReparse = (attrs & FileAttributes.ReparsePoint) != 0;
 
                 if (isDir && !isReparse)
                 {
-                    if (!ForceRemoveDirAll(entry, tick, errors, ct))
+                    if (!ForceRemoveDirAll(entryPath, tick, errors, ct))
                         allOk = false;
                 }
                 else if (isDir && isReparse)
                 {
-                    ClearRestrictiveAttributes(entry);
-                    Directory.Delete(entry, recursive: false);
-                    tick(entry);
+                    ClearRestrictiveAttributes(entryPath);
+                    Directory.Delete(entryPath, recursive: false);
+                    tick(entryPath);
                 }
                 else
                 {
-                    ForceRemoveFile(entry);
-                    tick(entry);
+                    ForceRemoveFile(entryPath);
+                    tick(entryPath);
                 }
             }
             catch (OperationCanceledException)
@@ -399,8 +401,8 @@ public sealed class FastDeleteEngine
             {
                 // Lanjutkan menghapus item lain yang tidak terkunci daripada membatalkan seluruh folder
                 allOk = false;
-                errors.Add(entry);
-                LogReceived?.Invoke($"[ERROR] Failed to delete {entry}: {ex.Message}");
+                errors.Add(entryPath);
+                LogReceived?.Invoke($"[ERROR] Failed to delete {entryPath}: {ex.Message}");
             }
         }
 

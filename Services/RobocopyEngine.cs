@@ -162,7 +162,7 @@ public sealed class RobocopyEngine
                 snapshot = new CopyProgress
                 {
                     Percent = percent,
-                    DoneFiles = Math.Min(completedFiles, Math.Max(totalFiles, completedFiles)),
+                    DoneFiles = totalFiles > 0 ? Math.Min(completedFiles, totalFiles) : completedFiles,
                     TotalFiles = totalFiles,
                     DoneBytes = doneBytes,
                     TotalBytes = totalBytes,

@@ -4,6 +4,24 @@ All notable changes to **ZedCopy Portable** are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-14
+
+ConflictScanner, FastDeleteEngine long-path & updater security hardening.
+
+### Fixed
+- Fixed `ConflictScanner` to skip directory symlinks/junctions (`ReparsePoint`), block unsafe source/destination overlaps and self-copies before scanning, and support `CancellationToken`.
+- Fixed `FastDeleteEngine` to apply long-path (`\\?\`) normalization recursively inside `ForceRemoveDirAll` so deep directory trees exceeding `MAX_PATH` delete cleanly even from short root paths.
+- Fixed `FastDeleteEngine.IsDriveRoot` to block bare drive specifiers (e.g., `C:`, `D:`) before `Path.GetFullPath()` resolves drive-relative paths.
+- Fixed `UpdaterService` self-update `.cmd` batch script to set UTF-8 code page (`chcp 65001 >nul`) and write UTF-8 without BOM so non-ASCII executable paths update reliably.
+- Fixed redundant `DoneFiles` clamping expression in `RobocopyEngine`.
+
+### Security
+- Tightened `UpdaterService.IsTrustedReleaseUrl` by removing the overly broad `*.githubusercontent.com` wildcard in favor of explicit GitHub Releases hosts only.
+- Made SHA-256 checksum verification mandatory (fail-closed) in `UpdaterService.ApplyPortableUpdateAsync` when a release checksum asset is missing.
+
+### Tests
+- Expanded xUnit suite to 36 passing tests covering `ConflictScanner` overlap & directory junction safety, `FastDeleteEngine` deep long-path deletion (`> 270` chars), and `UpdaterService` strict host allowlisting, mandatory checksum rejection, and UTF-8 batch script generation.
+
 ## [1.0.1] - 2026-12-13
 
 Portable data storage, SHA-256 updater, engine hardening & unit tests.

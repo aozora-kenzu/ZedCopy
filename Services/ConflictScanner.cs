@@ -19,7 +19,7 @@ public static class ConflictScanner
         public readonly List<ConflictItem> SameSamples = new();
     }
 
-    public static Task<ConflictReport> ScanAsync(IReadOnlyList<string> sources, string destination, bool recursive)
+    public static Task<ConflictReport> ScanAsync(IReadOnlyList<string> sources, string destination, bool recursive, CancellationToken ct = default)
     {
         return Task.Run(() =>
         {
@@ -27,11 +27,16 @@ public static class ConflictScanner
 
             foreach (var src in sources)
             {
+                ct.ThrowIfCancellationRequested();
                 if (string.IsNullOrWhiteSpace(src))
                     continue;
 
                 if (File.Exists(src))
                 {
+                    var parent = Path.GetDirectoryName(src) ?? ".";
+                    if (IsSameDirectory(parent, destination))
+                        continue;
+
                     var fileName = Path.GetFileName(src);
                     if (string.IsNullOrEmpty(fileName))
                         continue;
@@ -50,8 +55,11 @@ public static class ConflictScanner
                         ? destination
                         : Path.Combine(destination, folderName);
 
+                    if (RobocopyEngine.IsUnsafeSourceDestOverlap(src, destination, targetDir))
+                        continue;
+
                     if (Directory.Exists(targetDir))
-                        ScanDirConflicts(src, targetDir, folderName, recursive, acc);
+                        ScanDirConflicts(src, targetDir, folderName, recursive, acc, ct);
                 }
             }
 
@@ -70,7 +78,24 @@ public static class ConflictScanner
                 ExistingFolders = acc.ExistingFolders,
                 Samples = samples
             };
-        });
+        }, ct);
+    }
+
+    private static bool IsSameDirectory(string pathA, string pathB)
+    {
+        try
+        {
+            var fullA = Path.GetFullPath(pathA).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var fullB = Path.GetFullPath(pathB).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return string.Equals(fullA, fullB, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return string.Equals(
+                pathA.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                pathB.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     private static void RecordFileConflict(Accumulator acc, string srcFile, string destFile, string relPath)
@@ -146,8 +171,9 @@ public static class ConflictScanner
         }
     }
 
-    private static void ScanDirConflicts(string srcDir, string destDir, string relPrefix, bool recursive, Accumulator acc)
+    private static void ScanDirConflicts(string srcDir, string destDir, string relPrefix, bool recursive, Accumulator acc, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         if (!Directory.Exists(destDir))
             return;
 
@@ -165,6 +191,7 @@ public static class ConflictScanner
 
         foreach (var entryPath in entries)
         {
+            ct.ThrowIfCancellationRequested();
             var name = Path.GetFileName(entryPath);
             if (string.IsNullOrEmpty(name))
                 continue;
@@ -184,8 +211,8 @@ public static class ConflictScanner
 
             if ((attrs & FileAttributes.Directory) != 0)
             {
-                if (recursive && Directory.Exists(destChild))
-                    ScanDirConflicts(entryPath, destChild, rel, true, acc);
+                if (recursive && (attrs & FileAttributes.ReparsePoint) == 0 && Directory.Exists(destChild))
+                    ScanDirConflicts(entryPath, destChild, rel, true, acc, ct);
             }
             else if (File.Exists(destChild))
             {
