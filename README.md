@@ -124,9 +124,12 @@ dotnet run --project ZedCopy.csproj -c Release
 
 ## Support & Links
 
-- **Developer:** Aozora Kenzu / AKZ Team (`aozora@botsec.dev`)
-- **Repository:** `aozora-kenzu/ZedCopy`
-- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+- **Developer:** Aozora Kenzu
+- **Organization:** AKZ Team
+- **Email:** [aozora@botsec.dev](mailto:aozora@botsec.dev)
+- **Website:** [https://botsec.dev](https://botsec.dev)
+- **Telegram:** [@AozoraKZ](https://t.me/AozoraKZ)
+- **Repository:** [aozora-kenzu/ZedCopy](https://github.com/aozora-kenzu/ZedCopy)
 
 ---
 
