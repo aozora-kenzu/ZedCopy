@@ -4,6 +4,14 @@ All notable changes to **ZedCopy Portable** are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-22
+
+Updater partial download cleanup & strict version tag validation.
+
+### Fixed
+- Fixed `UpdaterService.ApplyPortableUpdateAsync` to delete the partial `*.update.tmp.exe` file when the download fails midway.
+- Fixed `UpdaterService` version parsing to be strict: tags that are non-numeric or have more than 3 parts (e.g. `vgarbage`, `v1.invalid.0`) now raise an error instead of being read as `0.0.0`/`1.0.0`.
+
 ## [1.0.2] - 2026-12-14
 
 ConflictScanner, FastDeleteEngine long-path & updater security hardening.
