@@ -56,20 +56,28 @@ public static class UpdaterService
             || string.Equals(host, "github-releases.githubusercontent.com", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static (long Major, long Minor, long Patch) ParseSemver(string version)
+    private static bool TryParseSemver(string version, out (long Major, long Minor, long Patch) result)
     {
+        result = default;
         var cleaned = version.Trim().TrimStart('v', 'V');
         var core = cleaned.Split(['-', '+'], 2)[0];
         var parts = core.Split('.');
-        long major = parts.Length > 0 && long.TryParse(parts[0], out var m) ? m : 0;
-        long minor = parts.Length > 1 && long.TryParse(parts[1], out var n) ? n : 0;
-        long patch = parts.Length > 2 && long.TryParse(parts[2], out var p) ? p : 0;
-        return (major, minor, patch);
+        if (parts.Length is < 1 or > 3)
+            return false;
+
+        var nums = new long[3];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (!long.TryParse(parts[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out nums[i]))
+                return false;
+        }
+
+        result = (nums[0], nums[1], nums[2]);
+        return true;
     }
 
     private static bool IsNewerVersion(string latest, string current)
-        => ParseSemver(latest).CompareTo(ParseSemver(current)) > 0;
-
+        => TryParseSemver(latest, out var l) && TryParseSemver(current, out var c) && l.CompareTo(c) > 0;
     public static async Task<UpdateCheckResult> CheckForUpdateAsync()
     {
         var apiUrl = $"https://api.github.com/repos/{GitHubRepo}/releases/latest";
@@ -100,6 +108,8 @@ public static class UpdaterService
         var tagName = root.TryGetProperty("tag_name", out var tagEl) ? (tagEl.GetString() ?? "").Trim() : "";
         if (string.IsNullOrEmpty(tagName))
             throw new InvalidOperationException("Latest GitHub release is missing tag_name.");
+        if (!TryParseSemver(tagName, out _))
+            throw new InvalidOperationException($"Latest GitHub release has an invalid version tag: {tagName}");
 
         var releaseUrl = root.TryGetProperty("html_url", out var urlEl) && !string.IsNullOrEmpty(urlEl.GetString())
             ? urlEl.GetString()!
@@ -201,8 +211,16 @@ public static class UpdaterService
             client.Timeout = TimeSpan.FromMinutes(5);
             using var resp = await client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead);
             resp.EnsureSuccessStatusCode();
-            await using var fs = new FileStream(tmpExe, FileMode.Create, FileAccess.Write, FileShare.None);
-            await resp.Content.CopyToAsync(fs);
+            try
+            {
+                await using var fs = new FileStream(tmpExe, FileMode.Create, FileAccess.Write, FileShare.None);
+                await resp.Content.CopyToAsync(fs);
+            }
+            catch
+            {
+                try { File.Delete(tmpExe); } catch { }
+                throw;
+            }
         }
 
         var info = new FileInfo(tmpExe);
